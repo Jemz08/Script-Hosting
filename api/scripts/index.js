@@ -61,3 +61,10 @@ export default async function handler(req, res) {
 
   res.status(405).json({ error: 'method not allowed' });
 }
+export const config = {
+  api: {
+    bodyParser: {
+      sizeLimit: '10mb', // Increases the limit from the default 1mb
+    },
+  },
+};
