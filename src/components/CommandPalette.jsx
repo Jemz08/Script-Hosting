@@ -7,7 +7,7 @@ import {
   Download,
   Eye,
   FileCode2,
-  Lock,
+  LogOut,
   Moon,
   Plus,
   Save,
@@ -22,6 +22,7 @@ import { formatRelativeTime } from '../lib/format';
 import { Keycap } from './ui/Keycap';
 
 export function CommandPalette({ onUploadClick, onNewClick }) {
+  const user = useAppStore((s) => s.user);
   const open = useAppStore((s) => s.commandOpen);
   const setOpen = useAppStore((s) => s.setCommandOpen);
   const scripts = useAppStore((s) => s.scripts);
@@ -39,7 +40,9 @@ export function CommandPalette({ onUploadClick, onNewClick }) {
   const setObfEngine = useAppStore((s) => s.setObfEngine);
   const setFindOpen = useAppStore((s) => s.setFindOpen);
   const toggleTheme = useAppStore((s) => s.toggleTheme);
-  const lock = useAppStore((s) => s.lock);
+  const signOut = useAppStore((s) => s.signOut);
+
+  const isOwner = Boolean(user?.isOwner);
 
   useEffect(() => {
     if (!open) return;
@@ -161,59 +164,63 @@ export function CommandPalette({ onUploadClick, onNewClick }) {
                   </Command.Item>
                 </Command.Group>
 
-                <Command.Group heading="Obfuscators" className="cmdk-group">
-                  {OBFUSCATOR_ENGINES.map((engine) => (
-                    <Command.Item
-                      key={engine.id}
-                      value={`obfuscate protect engine ${engine.name} ${engine.id}`}
-                      onSelect={() =>
-                        runAndClose(() => {
-                          setObfEngine(engine.id);
-                          setObfuscate(true);
-                        })
-                      }
-                      className="cmdk-item"
-                    >
-                      <ShieldCheck size={16} strokeWidth={1.5} />
-                      <span className="cmdk-item-label">
-                        Protect with {engine.name}
-                      </span>
-                      {obfuscate && obfEngine === engine.id ? (
-                        <span className="cmdk-item-meta">Active</span>
+                {isOwner ? (
+                  <>
+                    <Command.Group heading="Obfuscators" className="cmdk-group">
+                      {OBFUSCATOR_ENGINES.map((engine) => (
+                        <Command.Item
+                          key={engine.id}
+                          value={`obfuscate protect engine ${engine.name} ${engine.id}`}
+                          onSelect={() =>
+                            runAndClose(() => {
+                              setObfEngine(engine.id);
+                              setObfuscate(true);
+                            })
+                          }
+                          className="cmdk-item"
+                        >
+                          <ShieldCheck size={16} strokeWidth={1.5} />
+                          <span className="cmdk-item-label">
+                            Protect with {engine.name}
+                          </span>
+                          {obfuscate && obfEngine === engine.id ? (
+                            <span className="cmdk-item-meta">Active</span>
+                          ) : null}
+                        </Command.Item>
+                      ))}
+                      {obfuscate ? (
+                        <Command.Item
+                          value="disable obfuscation turn off protection raw lua"
+                          onSelect={() => runAndClose(() => setObfuscate(false))}
+                          className="cmdk-item"
+                        >
+                          <FileCode2 size={16} strokeWidth={1.5} />
+                          <span className="cmdk-item-label">
+                            Serve raw Lua (disable protection)
+                          </span>
+                        </Command.Item>
                       ) : null}
-                    </Command.Item>
-                  ))}
-                  {obfuscate ? (
-                    <Command.Item
-                      value="disable obfuscation turn off protection raw lua"
-                      onSelect={() => runAndClose(() => setObfuscate(false))}
-                      className="cmdk-item"
-                    >
-                      <FileCode2 size={16} strokeWidth={1.5} />
-                      <span className="cmdk-item-label">
-                        Serve raw Lua (disable protection)
-                      </span>
-                    </Command.Item>
-                  ) : null}
-                </Command.Group>
+                    </Command.Group>
 
-                <Command.Group heading="Deobfuscators" className="cmdk-group">
-                  {DEOBFUSCATOR_ENGINES.map((engine) => (
-                    <Command.Item
-                      key={engine.id}
-                      value={`deobfuscate unpack ${engine.name} ${engine.id}`}
-                      onSelect={() =>
-                        runAndClose(() => deobfuscateCurrent(engine.id))
-                      }
-                      className="cmdk-item"
-                    >
-                      <Braces size={16} strokeWidth={1.5} />
-                      <span className="cmdk-item-label">
-                        Deobfuscate with {engine.name}
-                      </span>
-                    </Command.Item>
-                  ))}
-                </Command.Group>
+                    <Command.Group heading="Deobfuscators" className="cmdk-group">
+                      {DEOBFUSCATOR_ENGINES.map((engine) => (
+                        <Command.Item
+                          key={engine.id}
+                          value={`deobfuscate unpack ${engine.name} ${engine.id}`}
+                          onSelect={() =>
+                            runAndClose(() => deobfuscateCurrent(engine.id))
+                          }
+                          className="cmdk-item"
+                        >
+                          <Braces size={16} strokeWidth={1.5} />
+                          <span className="cmdk-item-label">
+                            Deobfuscate with {engine.name}
+                          </span>
+                        </Command.Item>
+                      ))}
+                    </Command.Group>
+                  </>
+                ) : null}
 
                 {currentId ? (
                   <Command.Group heading="Delivery" className="cmdk-group">
@@ -246,7 +253,7 @@ export function CommandPalette({ onUploadClick, onNewClick }) {
                   </Command.Group>
                 ) : null}
 
-                <Command.Group heading="Preferences" className="cmdk-group">
+                <Command.Group heading="Account" className="cmdk-group">
                   <Command.Item
                     value="switch toggle light dark theme appearance"
                     onSelect={() => runAndClose(toggleTheme)}
@@ -265,12 +272,12 @@ export function CommandPalette({ onUploadClick, onNewClick }) {
                   </Command.Item>
 
                   <Command.Item
-                    value="lock workspace sign out password"
-                    onSelect={() => runAndClose(() => lock())}
+                    value="sign out log out account"
+                    onSelect={() => runAndClose(signOut)}
                     className="cmdk-item"
                   >
-                    <Lock size={16} strokeWidth={1.5} />
-                    <span className="cmdk-item-label">Lock workspace</span>
+                    <LogOut size={16} strokeWidth={1.5} />
+                    <span className="cmdk-item-label">Sign out</span>
                   </Command.Item>
                 </Command.Group>
               </Command.List>

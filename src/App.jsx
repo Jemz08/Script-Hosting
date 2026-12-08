@@ -5,7 +5,7 @@ import { Toaster } from 'sonner';
 import { Loader2 } from 'lucide-react';
 import { useAppStore } from './store/useAppStore';
 import { useMediaQuery } from './hooks/useMediaQuery';
-import { VaultGate } from './components/VaultGate';
+import { AuthGate } from './components/AuthGate';
 import { Sidebar } from './components/Sidebar';
 import { Toolbar } from './components/Toolbar';
 import { CodeEditor } from './components/CodeEditor';
@@ -17,7 +17,7 @@ import { CommandPalette } from './components/CommandPalette';
 export function App() {
   const authStatus = useAppStore((s) => s.authStatus);
   const theme = useAppStore((s) => s.theme);
-  const boot = useAppStore((s) => s.boot);
+  const initAuth = useAppStore((s) => s.initAuth);
   const startNewScript = useAppStore((s) => s.startNewScript);
   const loadFileIntoEditor = useAppStore((s) => s.loadFileIntoEditor);
   const saveCurrentScript = useAppStore((s) => s.saveCurrentScript);
@@ -29,11 +29,11 @@ export function App() {
   const nameInputRef = useRef(null);
 
   useEffect(() => {
-    boot();
-  }, [boot]);
+    initAuth();
+  }, [initAuth]);
 
   useEffect(() => {
-    if (authStatus !== 'unlocked') return;
+    if (authStatus !== 'signed-in') return;
     function onKeyDown(e) {
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
@@ -70,10 +70,10 @@ export function App() {
         {authStatus === 'booting' ? (
           <div className="boot-screen" aria-live="polite">
             <Loader2 size={20} strokeWidth={1.5} className="spin" />
-            <span>Loading workspace…</span>
+            <span>Verifying session…</span>
           </div>
-        ) : authStatus === 'locked' ? (
-          <VaultGate />
+        ) : authStatus !== 'signed-in' ? (
+          <AuthGate />
         ) : (
           <div className="app-shell">
             <Sidebar

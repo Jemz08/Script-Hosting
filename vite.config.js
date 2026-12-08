@@ -10,6 +10,9 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (!id.includes('node_modules')) return;
+          if (id.includes('firebase') || id.includes('@firebase')) {
+            return 'vendor-firebase';
+          }
           if (id.includes('shiki') || id.includes('@shikijs') || id.includes('oniguruma')) {
             return 'vendor-shiki';
           }
@@ -35,11 +38,5 @@ export default defineConfig({
         },
       },
     },
-  },
-  worker: {
-    format: 'es',
-  },
-  optimizeDeps: {
-    exclude: ['wasmoon', 'wasmoon-lua5.1', 'luau-web'],
   },
 });

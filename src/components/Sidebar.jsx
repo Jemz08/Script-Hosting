@@ -4,7 +4,7 @@ import NumberFlow from '@number-flow/react';
 import { Drawer } from 'vaul';
 import {
   FileCode2,
-  Lock,
+  LogOut,
   Moon,
   Plus,
   Search,
@@ -22,6 +22,7 @@ import { Keycap } from './ui/Keycap';
 import { AppTooltip } from './ui/Tooltip';
 
 function SidebarContent({ onUploadClick, onNewClick, layoutScope = 'desktop' }) {
+  const user = useAppStore((s) => s.user);
   const scripts = useAppStore((s) => s.scripts);
   const currentId = useAppStore((s) => s.currentId);
   const sidebarFilter = useAppStore((s) => s.sidebarFilter);
@@ -30,7 +31,10 @@ function SidebarContent({ onUploadClick, onNewClick, layoutScope = 'desktop' }) 
   const setCommandOpen = useAppStore((s) => s.setCommandOpen);
   const theme = useAppStore((s) => s.theme);
   const toggleTheme = useAppStore((s) => s.toggleTheme);
-  const lock = useAppStore((s) => s.lock);
+  const signOut = useAppStore((s) => s.signOut);
+
+  const isOwner = Boolean(user?.isOwner);
+  const accountLabel = user?.displayName || user?.email || 'Account';
 
   const filtered = useMemo(() => {
     const q = sidebarFilter.trim().toLowerCase();
@@ -107,7 +111,7 @@ function SidebarContent({ onUploadClick, onNewClick, layoutScope = 'desktop' }) 
       </div>
 
       <div className="sidebar-section-head">
-        <span>Hosted scripts</span>
+        <span>Your scripts</span>
         <span className="sidebar-count tabular">
           <NumberFlow value={filtered.length} />
         </span>
@@ -119,7 +123,9 @@ function SidebarContent({ onUploadClick, onNewClick, layoutScope = 'desktop' }) 
             <div className="sidebar-empty-icon">
               <FileCode2 size={18} strokeWidth={1.5} />
             </div>
-            <p className="sidebar-empty-title">No hosted scripts yet</p>
+            <p className="sidebar-empty-title">
+              {isOwner ? 'No hosted scripts yet' : 'Your workspace is blank'}
+            </p>
             <p className="sidebar-empty-desc">
               Create a new Lua script or drop a file into the editor to generate a
               hosted loadstring link
@@ -182,28 +188,44 @@ function SidebarContent({ onUploadClick, onNewClick, layoutScope = 'desktop' }) 
         )}
       </div>
 
-      <div className="sidebar-foot">
-        <button
-          type="button"
-          className="sidebar-foot-btn"
-          onClick={toggleTheme}
-        >
-          {theme === 'dark' ? (
-            <Sun size={16} strokeWidth={1.5} />
-          ) : (
-            <Moon size={16} strokeWidth={1.5} />
-          )}
-          <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
-        </button>
-
-        <button
-          type="button"
-          className="sidebar-foot-btn"
-          onClick={() => lock()}
-        >
-          <Lock size={16} strokeWidth={1.5} />
-          <span>Lock</span>
-        </button>
+      <div className="sidebar-account">
+        <div className="sidebar-account-info">
+          <span className="sidebar-account-name" title={user?.email || ''}>
+            {accountLabel}
+          </span>
+          <span className={clsx('sidebar-role-tag', isOwner && 'is-owner')}>
+            {isOwner ? 'Owner' : 'Member'}
+          </span>
+        </div>
+        <div className="sidebar-account-actions">
+          <AppTooltip
+            label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            side="top"
+          >
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={toggleTheme}
+              aria-label="Toggle theme"
+            >
+              {theme === 'dark' ? (
+                <Sun size={15} strokeWidth={1.5} />
+              ) : (
+                <Moon size={15} strokeWidth={1.5} />
+              )}
+            </Button>
+          </AppTooltip>
+          <AppTooltip label="Sign out" side="top">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={signOut}
+              aria-label="Sign out"
+            >
+              <LogOut size={15} strokeWidth={1.5} />
+            </Button>
+          </AppTooltip>
+        </div>
       </div>
     </div>
   );

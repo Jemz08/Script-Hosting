@@ -24,9 +24,11 @@ export function CodeEditor() {
   const theme = useAppStore((s) => s.theme);
   const findOpen = useAppStore((s) => s.findOpen);
   const setFindOpen = useAppStore((s) => s.setFindOpen);
+  const user = useAppStore((s) => s.user);
   const obfuscate = useAppStore((s) => s.obfuscate);
   const obfEngine = useAppStore((s) => s.obfEngine);
   const obfOptions = useAppStore((s) => s.obfOptions);
+  const isOwner = Boolean(user?.isOwner);
   const loadFileIntoEditor = useAppStore((s) => s.loadFileIntoEditor);
   const saveCurrentScript = useAppStore((s) => s.saveCurrentScript);
 
@@ -388,7 +390,7 @@ export function CodeEditor() {
         </div>
 
         <div className="editor-footer-right tabular">
-          {obfuscate ? (
+          {isOwner && obfuscate ? (
             <>
               <span className="editor-obf-hint">
                 {formatProtectionSummary(obfEngine, obfOptions[obfEngine])}

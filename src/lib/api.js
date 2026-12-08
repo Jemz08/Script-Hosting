@@ -1,3 +1,5 @@
+import { getFreshIdToken } from './firebase';
+
 export class UnauthorizedError extends Error {
   constructor(message = 'Session expired') {
     super(message);
@@ -5,60 +7,92 @@ export class UnauthorizedError extends Error {
   }
 }
 
-export async function apiRequest(path, password, opts = {}) {
+export class ForbiddenError extends Error {
+  constructor(message = 'Owner access required') {
+    super(message);
+    this.name = 'ForbiddenError';
+  }
+}
+
+async function authedFetch(path, opts = {}, retryOn401 = true) {
+  const token = await getFreshIdToken(false);
+  if (!token) throw new UnauthorizedError('Please sign in to continue');
+
   const headers = {
     'Content-Type': 'application/json',
-    'x-edit-password': password || '',
+    Authorization: `Bearer ${token}`,
     ...(opts.headers || {}),
   };
-  const res = await fetch(path, { ...opts, headers });
+
+  let res = await fetch(path, { ...opts, headers });
+
+  if (res.status === 401 && retryOn401) {
+    const refreshed = await getFreshIdToken(true).catch(() => '');
+    if (refreshed) {
+      res = await fetch(path, {
+        ...opts,
+        headers: { ...headers, Authorization: `Bearer ${refreshed}` },
+      });
+    }
+  }
+
   if (res.status === 401) {
-    throw new UnauthorizedError();
+    throw new UnauthorizedError('Session expired — please sign in again');
   }
   return res;
 }
 
-export async function fetchScripts(password) {
-  const res = await fetch('/api/scripts', {
-    headers: { 'x-edit-password': password || '' },
-  });
-  if (res.status === 401) {
-    throw new UnauthorizedError('Incorrect password');
-  }
+export async function fetchSessionProfile() {
+  const res = await authedFetch('/api/auth/me', { method: 'GET' });
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(`Server error (${res.status})`);
+    throw new Error(data.error || `Could not verify session (${res.status})`);
   }
-  const data = await res.json();
+  return data.user;
+}
+
+export async function fetchScripts() {
+  const res = await authedFetch('/api/scripts', { method: 'GET' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Could not load scripts (${res.status})`);
+  }
   return data.scripts || [];
 }
 
-export async function fetchScriptById(id, password) {
-  const res = await apiRequest(`/api/scripts/${encodeURIComponent(id)}`, password);
+export async function fetchScriptById(id) {
+  const res = await authedFetch(`/api/scripts/${encodeURIComponent(id)}`, {
+    method: 'GET',
+  });
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(`Could not load script (${res.status})`);
+    throw new Error(data.error || `Could not load script (${res.status})`);
   }
-  const data = await res.json();
   return data.script;
 }
 
-export async function saveScript(payload, password) {
-  const res = await apiRequest('/api/scripts', password, {
+export async function saveScript(payload) {
+  const res = await authedFetch('/api/scripts', {
     method: 'POST',
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 403) {
+    throw new ForbiddenError(data.error || 'Action not permitted');
+  }
   if (!res.ok) {
     throw new Error(data.error || 'Could not save script');
   }
   return data.script;
 }
 
-export async function deleteScriptById(id, password) {
-  const res = await apiRequest(`/api/scripts/${encodeURIComponent(id)}`, password, {
+export async function deleteScriptById(id) {
+  const res = await authedFetch(`/api/scripts/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
+  const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error('Could not delete script');
+    throw new Error(data.error || 'Could not delete script');
   }
   return true;
 }
@@ -71,4 +105,34 @@ export async function fetchServedOutput(id) {
     throw new Error(`Could not fetch served script (${res.status})`);
   }
   return await res.text();
+}
+
+export async function requestServerObfuscation(engine, source, options = {}) {
+  const res = await authedFetch('/api/engine/obfuscate', {
+    method: 'POST',
+    body: JSON.stringify({ engine, source, options }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 403) {
+    throw new ForbiddenError(data.error || 'Obfuscators are locked to the workspace owner');
+  }
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || 'Obfuscation failed');
+  }
+  return data;
+}
+
+export async function requestServerDeobfuscation(engine, source) {
+  const res = await authedFetch('/api/engine/deobfuscate', {
+    method: 'POST',
+    body: JSON.stringify({ engine, source }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 403) {
+    throw new ForbiddenError(data.error || 'Deobfuscators are locked to the workspace owner');
+  }
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || 'Deobfuscation failed');
+  }
+  return data;
 }

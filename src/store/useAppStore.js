@@ -1,14 +1,24 @@
 import { create } from 'zustand';
 import { toast } from 'sonner';
 import {
+  ForbiddenError,
   UnauthorizedError,
   deleteScriptById,
   fetchScriptById,
   fetchScripts,
   fetchServedOutput,
+  fetchSessionProfile,
+  requestServerDeobfuscation,
+  requestServerObfuscation,
   saveScript,
 } from '../lib/api';
-import { runDeobfuscation, runObfuscation } from '../lib/workers';
+import {
+  isFirebaseConfigured,
+  reloadCurrentUser,
+  resendVerificationEmail,
+  signOutUser,
+  subscribeAuthState,
+} from '../lib/firebase';
 import {
   createDefaultObfOptions,
   getDeobfuscatorMeta,
@@ -35,60 +45,51 @@ function applyThemeToDom(theme) {
   } catch {}
 }
 
-function readStoredPassword() {
-  try {
-    return localStorage.getItem('sm_pass') || '';
-  } catch {
-    return '';
-  }
-}
-
 const DEFAULT_DRAFT_CODE = '-- Write or drop a Lua script here\n';
 
-const INITIAL_SNAPSHOT = {
-  name: '',
-  code: DEFAULT_DRAFT_CODE,
-  obfuscate: false,
-  obfEngine: 'prometheus',
-  obfEngineOpts: JSON.stringify(getObfuscatorMeta('prometheus').defaults),
-};
+function createEmptyWorkspaceState() {
+  const defaultOpts = createDefaultObfOptions();
+  return {
+    scripts: [],
+    sidebarFilter: '',
+    currentId: null,
+    name: '',
+    code: DEFAULT_DRAFT_CODE,
+    obfuscate: false,
+    obfEngine: 'prometheus',
+    obfOptions: defaultOpts,
+    savedSnapshot: {
+      name: '',
+      code: DEFAULT_DRAFT_CODE,
+      obfuscate: false,
+      obfEngine: 'prometheus',
+      obfEngineOpts: JSON.stringify(defaultOpts.prometheus),
+    },
+    servedCache: null,
+    servedLoading: false,
+    servedError: '',
+    busyAction: null,
+    busyLabel: '',
+    mobileDrawerOpen: false,
+    commandOpen: false,
+    servedModalOpen: false,
+    deleteModalOpen: false,
+    findOpen: false,
+  };
+}
+
+let unsubscribeAuth = null;
 
 export const useAppStore = create((set, get) => ({
   // Theme
   theme: getInitialTheme(),
 
-  // Vault auth
-  authStatus: 'booting', // 'booting' | 'locked' | 'unlocked'
-  password: readStoredPassword(),
-  gateError: '',
-  gateBusy: false,
+  // Firebase Auth & Server-Verified Session
+  authStatus: isFirebaseConfigured ? 'booting' : 'signed-out', // 'booting' | 'signed-out' | 'signed-in'
+  user: null, // { uid, email, emailVerified, displayName, isOwner, limits }
+  authError: '',
 
-  // Library
-  scripts: [],
-  sidebarFilter: '',
-  currentId: null,
-
-  // Editor & protection state
-  name: '',
-  code: DEFAULT_DRAFT_CODE,
-  obfuscate: false,
-  obfEngine: 'prometheus',
-  obfOptions: createDefaultObfOptions(),
-  savedSnapshot: INITIAL_SNAPSHOT,
-
-  // Async & caches
-  busyAction: null, // null | 'loading' | 'saving' | 'obfuscating' | 'deobfuscating' | 'deleting'
-  busyLabel: '',
-  servedCache: null,
-  servedLoading: false,
-  servedError: '',
-
-  // Surfaces / overlays
-  mobileDrawerOpen: false,
-  commandOpen: false,
-  servedModalOpen: false,
-  deleteModalOpen: false,
-  findOpen: false,
+  ...createEmptyWorkspaceState(),
 
   // ---- Theme ----
   setTheme: (theme) => {
@@ -112,9 +113,16 @@ export const useAppStore = create((set, get) => ({
   // ---- Editor & engine setters ----
   setName: (name) => set({ name }),
   setCode: (code) => set({ code }),
-  setObfuscate: (obfuscate) => set({ obfuscate }),
-  setObfEngine: (obfEngine) => set({ obfEngine }),
-  updateObfOption: (key, value) =>
+  setObfuscate: (obfuscate) => {
+    if (!get().user?.isOwner) return;
+    set({ obfuscate });
+  },
+  setObfEngine: (obfEngine) => {
+    if (!get().user?.isOwner) return;
+    set({ obfEngine });
+  },
+  updateObfOption: (key, value) => {
+    if (!get().user?.isOwner) return;
     set((s) => ({
       obfOptions: {
         ...s.obfOptions,
@@ -123,85 +131,122 @@ export const useAppStore = create((set, get) => ({
           [key]: value,
         },
       },
-    })),
-
-  // ---- Auth ----
-  boot: async () => {
-    const stored = get().password;
-    if (!stored) {
-      try {
-        const scripts = await fetchScripts('');
-        set({ authStatus: 'unlocked', scripts, gateError: '' });
-        if (scripts.length > 0) {
-          get().openScript(scripts[0].id, { silent: true });
-        }
-        return;
-      } catch {
-        set({ authStatus: 'locked', gateError: '' });
-        return;
-      }
-    }
-    const ok = await get().unlock(stored, { silentError: true });
-    if (!ok) {
-      set({ authStatus: 'locked' });
-    }
+    }));
   },
 
-  unlock: async (pass, { silentError = false } = {}) => {
-    set({ gateBusy: true, gateError: '' });
+  // ---- Auth lifecycle ----
+  initAuth: () => {
+    if (unsubscribeAuth) return;
+    if (!isFirebaseConfigured) {
+      set({ authStatus: 'signed-out', user: null });
+      return;
+    }
+
+    set({ authStatus: 'booting' });
+    unsubscribeAuth = subscribeAuthState(async (fbUser) => {
+      if (!fbUser) {
+        set({
+          authStatus: 'signed-out',
+          user: null,
+          authError: '',
+          ...createEmptyWorkspaceState(),
+        });
+        return;
+      }
+
+      await get().hydrateSession();
+    });
+  },
+
+  hydrateSession: async () => {
+    set({ authStatus: 'booting', authError: '' });
     try {
-      const scripts = await fetchScripts(pass);
-      try {
-        localStorage.setItem('sm_pass', pass);
-      } catch {}
+      const [profile, scripts] = await Promise.all([
+        fetchSessionProfile(),
+        fetchScripts(),
+      ]);
+      const empty = createEmptyWorkspaceState();
       set({
-        password: pass,
+        ...empty,
+        authStatus: 'signed-in',
+        user: profile,
         scripts,
-        authStatus: 'unlocked',
-        gateBusy: false,
-        gateError: '',
+        authError: '',
       });
-      if (scripts.length > 0 && !get().currentId) {
+      if (scripts.length > 0) {
         get().openScript(scripts[0].id, { silent: true });
       }
-      return true;
     } catch (err) {
-      const msg =
-        err instanceof UnauthorizedError
-          ? 'Incorrect password'
-          : err?.message || 'Unable to connect';
+      if (err instanceof UnauthorizedError) {
+        await signOutUser().catch(() => {});
+        set({
+          authStatus: 'signed-out',
+          user: null,
+          authError: err.message,
+          ...createEmptyWorkspaceState(),
+        });
+        return;
+      }
       set({
-        password: '',
-        gateBusy: false,
-        gateError: silentError ? '' : msg,
-        authStatus: 'locked',
+        authStatus: 'signed-out',
+        user: null,
+        authError: err?.message || 'Could not verify your session with the server',
+        ...createEmptyWorkspaceState(),
       });
-      return false;
     }
   },
 
-  lock: (reason) => {
+  refreshVerification: async () => {
+    const id = toast.loading('Checking verification status…');
     try {
-      localStorage.removeItem('sm_pass');
-    } catch {}
-    set({
-      password: '',
-      authStatus: 'locked',
-      gateError: reason || '',
-      commandOpen: false,
-      servedModalOpen: false,
-      deleteModalOpen: false,
-      mobileDrawerOpen: false,
-    });
+      await reloadCurrentUser();
+      await get().hydrateSession();
+      const updated = get().user;
+      if (updated?.emailVerified) {
+        toast.success(
+          updated.isOwner
+            ? 'Email verified — owner workspace unlocked'
+            : 'Email verified',
+          { id }
+        );
+      } else {
+        toast.info('Email is not verified yet — check your inbox', { id });
+      }
+    } catch (err) {
+      toast.error(err?.message || 'Could not refresh status', { id });
+    }
+  },
+
+  sendVerification: async () => {
+    try {
+      await resendVerificationEmail();
+      toast.success('Verification email sent — check your inbox');
+    } catch (err) {
+      toast.error(err?.message || 'Could not send verification email');
+    }
+  },
+
+  signOut: async () => {
+    try {
+      await signOutUser();
+    } finally {
+      set({
+        authStatus: 'signed-out',
+        user: null,
+        authError: '',
+        ...createEmptyWorkspaceState(),
+      });
+    }
   },
 
   // ---- Scripts CRUD ----
   openScript: async (id, { silent = false } = {}) => {
     set({ busyAction: 'loading', busyLabel: '', mobileDrawerOpen: false });
     try {
-      const s = await fetchScriptById(id, get().password);
+      const s = await fetchScriptById(id);
       const rawCode = s.rawCode ?? s.code ?? '';
-      const obfuscate = Boolean(s.obfuscated);
+      const isOwner = Boolean(get().user?.isOwner);
+      const obfuscate = isOwner && Boolean(s.obfuscated);
       const norm = normalizeStoredObfuscator(s.obfuscator);
       const nextObfOptions = {
         ...get().obfOptions,
@@ -230,7 +275,7 @@ export const useAppStore = create((set, get) => ({
     } catch (err) {
       set({ busyAction: null, busyLabel: '' });
       if (err instanceof UnauthorizedError) {
-        get().lock('Session expired');
+        get().signOut();
         return;
       }
       if (!silent) toast.error(err?.message || 'Could not load script');
@@ -262,8 +307,9 @@ export const useAppStore = create((set, get) => ({
 
   loadFileIntoEditor: (file) => {
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('File is too large (max 5 MB)');
+    const maxBytes = get().user?.limits?.maxCodeBytes || 256 * 1024;
+    if (file.size > maxBytes) {
+      toast.error(`File is too large (max ${Math.round(maxBytes / 1024)} KB)`);
       return;
     }
     const reader = new FileReader();
@@ -300,6 +346,8 @@ export const useAppStore = create((set, get) => ({
       return;
     }
 
+    const isOwner = Boolean(state.user?.isOwner);
+    const shouldObfuscate = isOwner && state.obfuscate;
     const engineId = state.obfEngine;
     const engineMeta = getObfuscatorMeta(engineId);
     const activeOpts = state.obfOptions[engineId] || engineMeta.defaults;
@@ -307,19 +355,31 @@ export const useAppStore = create((set, get) => ({
     let servedCode = rawCode;
     let obfuscated = false;
     let obfuscator = null;
-    const isFirstObfSave = state.obfuscate && !state.currentId;
+    const isFirstObfSave = shouldObfuscate && !state.currentId;
     let toastId = null;
 
-    if (state.obfuscate) {
-      set({ busyAction: 'obfuscating', busyLabel: `Protecting (${engineMeta.shortName})…` });
+    if (shouldObfuscate) {
+      set({
+        busyAction: 'obfuscating',
+        busyLabel: `Protecting (${engineMeta.shortName})…`,
+      });
       toastId = toast.loading(`Protecting with ${engineMeta.name}…`);
       try {
-        const result = await runObfuscation(engineId, rawCode, activeOpts);
+        const result = await requestServerObfuscation(
+          engineId,
+          rawCode,
+          activeOpts
+        );
         servedCode = result.output;
         obfuscated = true;
         obfuscator = { engine: engineId, ...activeOpts };
       } catch (err) {
         set({ busyAction: null, busyLabel: '' });
+        if (err instanceof UnauthorizedError) {
+          toast.dismiss(toastId);
+          get().signOut();
+          return;
+        }
         toast.error(err?.message || `${engineMeta.name} obfuscation failed`, {
           id: toastId,
         });
@@ -333,17 +393,14 @@ export const useAppStore = create((set, get) => ({
     }
 
     try {
-      const saved = await saveScript(
-        {
-          id: state.currentId,
-          name: trimmedName,
-          rawCode,
-          code: servedCode,
-          obfuscated,
-          obfuscator,
-        },
-        state.password
-      );
+      const saved = await saveScript({
+        id: state.currentId,
+        name: trimmedName,
+        rawCode,
+        code: servedCode,
+        obfuscated,
+        obfuscator,
+      });
 
       const nextList = [...state.scripts];
       const idx = nextList.findIndex((item) => item.id === saved.id);
@@ -354,7 +411,7 @@ export const useAppStore = create((set, get) => ({
       const snapshot = {
         name: trimmedName,
         code: rawCode,
-        obfuscate: state.obfuscate,
+        obfuscate: shouldObfuscate,
         obfEngine: engineId,
         obfEngineOpts: JSON.stringify(activeOpts),
       };
@@ -382,7 +439,7 @@ export const useAppStore = create((set, get) => ({
       set({ busyAction: null, busyLabel: '' });
       if (err instanceof UnauthorizedError) {
         if (toastId) toast.dismiss(toastId);
-        get().lock('Session expired');
+        get().signOut();
         return;
       }
       const msg = err?.message || 'Could not save script';
@@ -393,6 +450,10 @@ export const useAppStore = create((set, get) => ({
 
   deobfuscateCurrent: async (engineId = 'prometheus') => {
     const state = get();
+    if (!state.user?.isOwner) {
+      toast.error('Deobfuscators are locked to the workspace owner');
+      return;
+    }
     if (state.busyAction) return;
     if (!state.code.trim()) {
       toast.error('Editor is empty');
@@ -405,14 +466,14 @@ export const useAppStore = create((set, get) => ({
     });
     const toastId = toast.loading(`Running ${meta.name}…`);
     try {
-      const result = await runDeobfuscation(engineId, state.code, state.password);
+      const result = await requestServerDeobfuscation(engineId, state.code);
       set({ code: result.output, busyAction: null, busyLabel: '' });
-      if (engineId === 'moonveil' && result.mode === 'browser-dump') {
+      if (engineId === 'moonveil' && result.mode === 'wasm-dump') {
         toast.success(
-          `Extracted ${result.layers || 1} MoonVeil VM layer(s) in Luau WASM`,
+          `Extracted ${result.layers || 1} MoonVeil VM layer(s) on server`,
           { id: toastId }
         );
-      } else if (engineId === 'moonveil' && result.mode === 'browser-clean') {
+      } else if (engineId === 'moonveil' && result.mode === 'wasm-clean') {
         toast.success('Inlined constant loadstring payloads', { id: toastId });
       } else {
         toast.success(`Deobfuscated with ${meta.name} — review and save`, {
@@ -421,6 +482,15 @@ export const useAppStore = create((set, get) => ({
       }
     } catch (err) {
       set({ busyAction: null, busyLabel: '' });
+      if (err instanceof UnauthorizedError) {
+        toast.dismiss(toastId);
+        get().signOut();
+        return;
+      }
+      if (err instanceof ForbiddenError) {
+        toast.error(err.message, { id: toastId });
+        return;
+      }
       toast.error(err?.message || `${meta.name} failed`, { id: toastId });
     }
   },
@@ -432,7 +502,7 @@ export const useAppStore = create((set, get) => ({
     const targetName = state.name || 'script';
     set({ busyAction: 'deleting', busyLabel: 'Deleting…' });
     try {
-      await deleteScriptById(targetId, state.password);
+      await deleteScriptById(targetId);
       const remaining = state.scripts.filter((s) => s.id !== targetId);
       set({
         scripts: remaining,
@@ -449,7 +519,7 @@ export const useAppStore = create((set, get) => ({
     } catch (err) {
       set({ busyAction: null, busyLabel: '' });
       if (err instanceof UnauthorizedError) {
-        get().lock('Session expired');
+        get().signOut();
         return;
       }
       toast.error(err?.message || 'Could not delete script');

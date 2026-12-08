@@ -1,0 +1,159 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Security Architecture:
+//   - Authentication: Firebase Auth (Google Sign-In and Email/Password).
+//   - Application Data & Authorization: All Lua scripts, obfuscation and
+//     deobfuscation engines, and owner-only authorization live strictly in
+//     the Vercel + Upstash Redis backend (verified server-side via Firebase
+//     ID tokens), NEVER in Cloud Firestore.
+//   - Fail-Closed Posture: Public exposure of the Firebase client config
+//     grants zero access to any collection other than the signed-in user's
+//     own preferences/profile document.
+//   - No PII & No Privilege Fields: Email addresses, credentials, roles,
+//     plans, or owner/admin flags are never stored in Firestore documents.
+//
+// Collection: users
+// Document ID: {userId} (must exactly match request.auth.uid)
+// Fields (strict allowlist via hasOnly — no extraneous fields permitted):
+//   - displayName: string (required, 0..80 chars) - User display name preference
+//   - theme: string (required, enum: 'dark' | 'light') - UI theme preference
+//   - createdAt: timestamp (required, immutable after creation, must equal
+//     request.time on create) - Server creation timestamp
+//   - updatedAt: timestamp (required, must equal request.time on create and
+//     update) - Server last-modified timestamp
+//
+// Explicitly Forbidden Fields (blocked by strict hasOnly allowlist):
+//   - role, roles, isOwner, isAdmin, admin, plan, tier, permissions, uid,
+//     email, or any other unlisted key.
+//
+// All Other Collections & Subcollections:
+//   - Unconditionally denied (default deny via match /{document=**}).
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is authenticated via Firebase Auth
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the document at {userId}
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify uid field has not been spoofed on create (defense-in-depth;
+    // 'uid' is also excluded from the strict hasOnly allowlist)
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Verify uid field has not been modified on update (defense-in-depth;
+    // 'uid' is also excluded from the strict hasOnly allowlist)
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate that the resulting document contains ONLY allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that the resulting document contains ALL required fields
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate string type and bounded length (prevents 1MB DoS payloads)
+    function validStringLength(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+        request.resource.data[field].size() >= minLen &&
+        request.resource.data[field].size() <= maxLen;
+    }
+
+    // Validate that immutable fields are not modified during an update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators (MUST be invoked in BOTH create and update)
+    // ===============================================================
+
+    // Strict schema, type, enum, and size validation for /users/{userId}.
+    // Enforces exact key allowlist (hasOnly) and presence (hasAll), rejecting
+    // any privilege/role fields (role, isOwner, isAdmin, plan, etc.) and
+    // maintaining full validation parity across create and update.
+    function isValidUser(data) {
+      let allowedFields = ['displayName', 'theme', 'createdAt', 'updatedAt'];
+      return hasOnlyAllowedFields(allowedFields) &&
+        hasRequiredFields(allowedFields) &&
+        data.displayName is string &&
+        validStringLength('displayName', 0, 80) &&
+        data.theme is string &&
+        data.theme in ['dark', 'light'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // Default Deny Rule (Fail-Closed Baseline)
+    // ===============================================================
+
+    // Deny all reads and writes to every collection and subcollection
+    // unless explicitly permitted by a more specific match block below.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Minimal per-user preferences/profile document at /users/{userId}.
+    // Strictly owner-scoped; contains no PII or authorization/role data.
+    match /users/{userId} {
+      // Only the authenticated owner may read their own document
+      allow read: if isOwner(userId);
+
+      // Owner-only creation with strict schema, type, size, enum, and
+      // server-timestamp enforcement (no privilege/role fields allowed)
+      allow create: if isOwner(userId) &&
+        uidUnchanged() &&
+        isValidUser(request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
+
+      // Owner-only update with full validator parity (no update bypass),
+      // immutable createdAt protection, and mandatory server updatedAt
+      allow update: if isOwner(userId) &&
+        uidNotModified() &&
+        isValidUser(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']) &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
+
+      // Disallow client-side deletion of user preference documents
+      allow delete: if false;
+
+      // Explicitly deny all subcollections under /users/{userId}
+      match /{subcollection=**} {
+        allow read, write: if false;
+      }
+    }
+  }
+}

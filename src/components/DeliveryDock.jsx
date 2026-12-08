@@ -9,6 +9,7 @@ import {
   Download,
   Eye,
   Link2,
+  Lock,
   Shield,
   ShieldCheck,
   SlidersHorizontal,
@@ -123,6 +124,7 @@ function OptionSwitch({ title, hint, checked, onChange }) {
 }
 
 export function DeliveryDock() {
+  const user = useAppStore((s) => s.user);
   const currentId = useAppStore((s) => s.currentId);
   const obfuscate = useAppStore((s) => s.obfuscate);
   const setObfuscate = useAppStore((s) => s.setObfuscate);
@@ -136,6 +138,7 @@ export function DeliveryDock() {
 
   const [copied, setCopied] = useState(false);
 
+  const isOwner = Boolean(user?.isOwner);
   const activeMeta = getObfuscatorMeta(obfEngine);
   const activeOpts = obfOptions[obfEngine] || activeMeta.defaults;
   const summary = formatProtectionSummary(obfEngine, activeOpts);
@@ -157,190 +160,206 @@ export function DeliveryDock() {
 
   return (
     <section className="delivery-dock" aria-label="Protection and delivery">
-      <div className="delivery-protection">
-        <label className="protection-toggle">
-          <Switch.Root
-            checked={obfuscate}
-            onCheckedChange={setObfuscate}
-            className="ui-switch"
-            aria-label="Protect script on save"
-          >
-            <Switch.Thumb className="ui-switch-thumb" />
-          </Switch.Root>
-          <span className="protection-label">
-            {obfuscate ? (
-              <ShieldCheck size={16} strokeWidth={1.5} className="is-accent" />
-            ) : (
-              <Shield size={16} strokeWidth={1.5} />
-            )}
-            <span>Protect on save</span>
+      {isOwner ? (
+        <div className="delivery-protection">
+          <label className="protection-toggle">
+            <Switch.Root
+              checked={obfuscate}
+              onCheckedChange={setObfuscate}
+              className="ui-switch"
+              aria-label="Protect script on save"
+            >
+              <Switch.Thumb className="ui-switch-thumb" />
+            </Switch.Root>
+            <span className="protection-label">
+              {obfuscate ? (
+                <ShieldCheck size={16} strokeWidth={1.5} className="is-accent" />
+              ) : (
+                <Shield size={16} strokeWidth={1.5} />
+              )}
+              <span>Protect on save</span>
+            </span>
+          </label>
+
+          {obfuscate ? (
+            <Popover.Root>
+              <Popover.Trigger className="protection-config-trigger">
+                <SlidersHorizontal size={14} strokeWidth={1.5} />
+                <span>{summary}</span>
+                <ChevronDown size={14} strokeWidth={1.5} />
+              </Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Positioner
+                  side="top"
+                  align="end"
+                  sideOffset={8}
+                  className="ui-portal-z"
+                >
+                  <Popover.Popup className="ui-popover protection-popover">
+                    <div className="popover-head">
+                      <Popover.Title className="popover-title">
+                        Obfuscation engine
+                      </Popover.Title>
+                      <Popover.Description className="popover-desc">
+                        Executed securely on the server when saving
+                      </Popover.Description>
+                    </div>
+
+                    <OptionSelect
+                      label="Engine"
+                      value={obfEngine}
+                      onChange={setObfEngine}
+                      options={engineSelectOptions}
+                    />
+
+                    {obfEngine === 'prometheus' ? (
+                      <>
+                        <OptionSelect
+                          label="Protection level"
+                          value={activeOpts.preset}
+                          onChange={(v) => updateObfOption('preset', v)}
+                          options={PROMETHEUS_PRESETS}
+                        />
+                        <OptionSelect
+                          label="Lua dialect"
+                          value={activeOpts.luaVersion}
+                          onChange={(v) => updateObfOption('luaVersion', v)}
+                          options={LUA_DIALECTS}
+                        />
+                        <OptionSwitch
+                          title="Pretty print"
+                          hint="Format obfuscated output with line breaks"
+                          checked={activeOpts.prettyPrint}
+                          onChange={(v) => updateObfOption('prettyPrint', v)}
+                        />
+                      </>
+                    ) : null}
+
+                    {obfEngine === 'luarn' ? (
+                      <>
+                        <OptionSelect
+                          label="Protection tier"
+                          value={String(activeOpts.protection ?? 2)}
+                          onChange={(v) =>
+                            updateObfOption('protection', Number(v))
+                          }
+                          options={LUARN_LEVELS}
+                        />
+                        <OptionSwitch
+                          title="Unique per-build entropy"
+                          hint="Rotate VM layout and keys on every save"
+                          checked={activeOpts.uniqueOutput !== false}
+                          onChange={(v) => updateObfOption('uniqueOutput', v)}
+                        />
+                      </>
+                    ) : null}
+
+                    {obfEngine === 'clax' ? (
+                      <>
+                        <OptionSelect
+                          label="Preset"
+                          value={activeOpts.preset || 'strong'}
+                          onChange={(v) => updateObfOption('preset', v)}
+                          options={CLAX_PRESETS}
+                        />
+                        <div className="popover-checks">
+                          <OptionSwitch
+                            title="Control-flow flattening"
+                            checked={activeOpts.flatten !== false}
+                            onChange={(v) => updateObfOption('flatten', v)}
+                          />
+                          <OptionSwitch
+                            title="Opaque predicates"
+                            checked={activeOpts.opaque !== false}
+                            onChange={(v) => updateObfOption('opaque', v)}
+                          />
+                          <OptionSwitch
+                            title="Self-modifying bytecode"
+                            checked={Boolean(activeOpts.selfmod)}
+                            onChange={(v) => updateObfOption('selfmod', v)}
+                          />
+                          <OptionSwitch
+                            title="Anti-debug & integrity"
+                            checked={activeOpts.antidebug !== false}
+                            onChange={(v) => {
+                              updateObfOption('antidebug', v);
+                              updateObfOption('integrity', v);
+                            }}
+                          />
+                        </div>
+                      </>
+                    ) : null}
+
+                    {obfEngine === 'zerolua' ? (
+                      <>
+                        <OptionSelect
+                          label="VM profile"
+                          value={activeOpts.profileLevel || 'EXTREME'}
+                          onChange={(v) => updateObfOption('profileLevel', v)}
+                          options={ZEROLUA_PROFILES}
+                        />
+                        <OptionSelect
+                          label="Lua dialect"
+                          value={activeOpts.luaVersion || 'LuaU'}
+                          onChange={(v) => updateObfOption('luaVersion', v)}
+                          options={LUA_DIALECTS}
+                        />
+                        <OptionSwitch
+                          title="Pretty print"
+                          hint="Format generated VM output with indentation"
+                          checked={Boolean(activeOpts.prettyPrint)}
+                          onChange={(v) => updateObfOption('prettyPrint', v)}
+                        />
+                      </>
+                    ) : null}
+
+                    {obfEngine === 'luaobfv2' ? (
+                      <>
+                        <OptionSwitch
+                          title="LZW compress bytecode"
+                          hint="Pack FiOne bytecode into compact Base36 stream"
+                          checked={activeOpts.compressBytecode !== false}
+                          onChange={(v) =>
+                            updateObfOption('compressBytecode', v)
+                          }
+                        />
+                        <OptionSwitch
+                          title="Minify VM output"
+                          hint="Compress generated Lua with luamin"
+                          checked={activeOpts.minify !== false}
+                          onChange={(v) => updateObfOption('minify', v)}
+                        />
+                        <OptionSwitch
+                          title="Keep debug line numbers"
+                          hint="Preserve line info for runtime error messages"
+                          checked={Boolean(activeOpts.includeDebugLineInfo)}
+                          onChange={(v) =>
+                            updateObfOption('includeDebugLineInfo', v)
+                          }
+                        />
+                      </>
+                    ) : null}
+                  </Popover.Popup>
+                </Popover.Positioner>
+              </Popover.Portal>
+            </Popover.Root>
+          ) : (
+            <span className="protection-hint">
+              Served directly as readable Lua
+            </span>
+          )}
+        </div>
+      ) : (
+        <div className="delivery-locked-row">
+          <span className="delivery-locked-badge">
+            <Lock size={14} strokeWidth={1.5} />
+            <span>Obfuscators locked</span>
           </span>
-        </label>
-
-        {obfuscate ? (
-          <Popover.Root>
-            <Popover.Trigger className="protection-config-trigger">
-              <SlidersHorizontal size={14} strokeWidth={1.5} />
-              <span>{summary}</span>
-              <ChevronDown size={14} strokeWidth={1.5} />
-            </Popover.Trigger>
-            <Popover.Portal>
-              <Popover.Positioner
-                side="top"
-                align="end"
-                sideOffset={8}
-                className="ui-portal-z"
-              >
-                <Popover.Popup className="ui-popover protection-popover">
-                  <div className="popover-head">
-                    <Popover.Title className="popover-title">
-                      Obfuscation engine
-                    </Popover.Title>
-                    <Popover.Description className="popover-desc">
-                      Runs in your browser when saving
-                    </Popover.Description>
-                  </div>
-
-                  <OptionSelect
-                    label="Engine"
-                    value={obfEngine}
-                    onChange={setObfEngine}
-                    options={engineSelectOptions}
-                  />
-
-                  {obfEngine === 'prometheus' ? (
-                    <>
-                      <OptionSelect
-                        label="Protection level"
-                        value={activeOpts.preset}
-                        onChange={(v) => updateObfOption('preset', v)}
-                        options={PROMETHEUS_PRESETS}
-                      />
-                      <OptionSelect
-                        label="Lua dialect"
-                        value={activeOpts.luaVersion}
-                        onChange={(v) => updateObfOption('luaVersion', v)}
-                        options={LUA_DIALECTS}
-                      />
-                      <OptionSwitch
-                        title="Pretty print"
-                        hint="Format obfuscated output with line breaks"
-                        checked={activeOpts.prettyPrint}
-                        onChange={(v) => updateObfOption('prettyPrint', v)}
-                      />
-                    </>
-                  ) : null}
-
-                  {obfEngine === 'luarn' ? (
-                    <>
-                      <OptionSelect
-                        label="Protection tier"
-                        value={String(activeOpts.protection ?? 2)}
-                        onChange={(v) => updateObfOption('protection', Number(v))}
-                        options={LUARN_LEVELS}
-                      />
-                      <OptionSwitch
-                        title="Unique per-build entropy"
-                        hint="Rotate VM layout and keys on every save"
-                        checked={activeOpts.uniqueOutput !== false}
-                        onChange={(v) => updateObfOption('uniqueOutput', v)}
-                      />
-                    </>
-                  ) : null}
-
-                  {obfEngine === 'clax' ? (
-                    <>
-                      <OptionSelect
-                        label="Preset"
-                        value={activeOpts.preset || 'strong'}
-                        onChange={(v) => updateObfOption('preset', v)}
-                        options={CLAX_PRESETS}
-                      />
-                      <div className="popover-checks">
-                        <OptionSwitch
-                          title="Control-flow flattening"
-                          checked={activeOpts.flatten !== false}
-                          onChange={(v) => updateObfOption('flatten', v)}
-                        />
-                        <OptionSwitch
-                          title="Opaque predicates"
-                          checked={activeOpts.opaque !== false}
-                          onChange={(v) => updateObfOption('opaque', v)}
-                        />
-                        <OptionSwitch
-                          title="Self-modifying bytecode"
-                          checked={Boolean(activeOpts.selfmod)}
-                          onChange={(v) => updateObfOption('selfmod', v)}
-                        />
-                        <OptionSwitch
-                          title="Anti-debug & integrity"
-                          checked={activeOpts.antidebug !== false}
-                          onChange={(v) => {
-                            updateObfOption('antidebug', v);
-                            updateObfOption('integrity', v);
-                          }}
-                        />
-                      </div>
-                    </>
-                  ) : null}
-
-                  {obfEngine === 'zerolua' ? (
-                    <>
-                      <OptionSelect
-                        label="VM profile"
-                        value={activeOpts.profileLevel || 'EXTREME'}
-                        onChange={(v) => updateObfOption('profileLevel', v)}
-                        options={ZEROLUA_PROFILES}
-                      />
-                      <OptionSelect
-                        label="Lua dialect"
-                        value={activeOpts.luaVersion || 'LuaU'}
-                        onChange={(v) => updateObfOption('luaVersion', v)}
-                        options={LUA_DIALECTS}
-                      />
-                      <OptionSwitch
-                        title="Pretty print"
-                        hint="Format generated VM output with indentation"
-                        checked={Boolean(activeOpts.prettyPrint)}
-                        onChange={(v) => updateObfOption('prettyPrint', v)}
-                      />
-                    </>
-                  ) : null}
-
-                  {obfEngine === 'luaobfv2' ? (
-                    <>
-                      <OptionSwitch
-                        title="LZW compress bytecode"
-                        hint="Pack FiOne bytecode into compact Base36 stream"
-                        checked={activeOpts.compressBytecode !== false}
-                        onChange={(v) => updateObfOption('compressBytecode', v)}
-                      />
-                      <OptionSwitch
-                        title="Minify VM output"
-                        hint="Compress generated Lua with luamin"
-                        checked={activeOpts.minify !== false}
-                        onChange={(v) => updateObfOption('minify', v)}
-                      />
-                      <OptionSwitch
-                        title="Keep debug line numbers"
-                        hint="Preserve line info for runtime error messages"
-                        checked={Boolean(activeOpts.includeDebugLineInfo)}
-                        onChange={(v) =>
-                          updateObfOption('includeDebugLineInfo', v)
-                        }
-                      />
-                    </>
-                  ) : null}
-                </Popover.Popup>
-              </Popover.Positioner>
-            </Popover.Portal>
-          </Popover.Root>
-        ) : (
           <span className="protection-hint">
-            Served directly as readable Lua
+            Owner only — your scripts are hosted directly as raw Lua
           </span>
-        )}
-      </div>
+        </div>
+      )}
 
       {currentId ? (
         <div className="delivery-endpoint">
