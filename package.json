@@ -7,10 +7,27 @@
     "dev": "vite"
   },
   "dependencies": {
+    "@base-ui/react": "^1.9.0",
+    "@number-flow/react": "^0.6.2",
     "@upstash/redis": "^1.34.3",
-    "wasmoon": "^1.16.0"
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
+    "luaparse": "^0.3.1",
+    "luau-web": "^1.5.1",
+    "lucide-react": "^1.89.0",
+    "motion": "^15.0.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "shiki": "^4.6.1",
+    "sonner": "^2.0.8",
+    "vaul": "^1.1.2",
+    "wasmoon": "^1.16.0",
+    "wasmoon-lua5.1": "^1.18.13",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@vitejs/plugin-react": "^4.7.0",
     "vite": "^6.0.0"
   }
 }

@@ -1,0 +1,272 @@
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Neutral graphite ramp */
+  --surface-deep: #0e0e10;
+  --surface-page: #141416;
+  --surface-card: #1a1a1d;
+  --surface-raised: #232327;
+  --surface-hover: #2b2b30;
+  --surface-chrome: rgba(20, 20, 22, 0.8);
+  --surface-scrim: rgba(0, 0, 0, 0.56);
+
+  /* Hairlines & specular top edge */
+  --hairline: rgba(237, 237, 239, 0.08);
+  --hairline-strong: rgba(237, 237, 239, 0.15);
+  --highlight-top: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+
+  /* Three text roles */
+  --text-primary: #ededef;
+  --text-secondary: #a1a1aa;
+  --text-muted: #868690;
+
+  /* Primary control (quiet off-white on dark) */
+  --btn-primary-bg: #ededef;
+  --btn-primary-bg-hover: #ffffff;
+  --btn-primary-fg: #111113;
+
+  /* Single cobalt studio accent */
+  --accent: #479bff;
+  --accent-fg: #0b1626;
+  --accent-ink: #6cb0ff;
+  --accent-soft: rgba(71, 155, 255, 0.13);
+  --accent-ring: rgba(71, 155, 255, 0.36);
+
+  /* Toned semantic roles */
+  --positive: #4cc38a;
+  --positive-soft: rgba(76, 195, 138, 0.13);
+  --warning: #e5a93c;
+  --warning-soft: rgba(229, 169, 60, 0.13);
+  --negative: #e5484d;
+  --negative-soft: rgba(229, 72, 77, 0.14);
+
+  /* Shadows */
+  --shadow-sm: none;
+  --shadow-card: none;
+  --shadow-float: 0 24px 56px rgba(0, 0, 0, 0.52), 0 2px 6px rgba(0, 0, 0, 0.3);
+
+  /* Editor surface */
+  --editor-bg: #17171a;
+  --editor-gutter: #141417;
+  --editor-line-active: rgba(237, 237, 239, 0.035);
+  --editor-selection: rgba(71, 155, 255, 0.24);
+  --editor-match: rgba(229, 169, 60, 0.24);
+  --editor-match-active: rgba(229, 169, 60, 0.48);
+
+  /* Syntax fallback tokens */
+  --syn-keyword: #c49bff;
+  --syn-string: #7fd4a1;
+  --syn-comment: #6e707d;
+  --syn-number: #e9b171;
+  --syn-function: #73b6ff;
+  --syn-builtin: #6cd3d8;
+  --syn-punctuation: #9395a1;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+
+  /* Neutral alabaster ramp */
+  --surface-deep: #f3f3f5;
+  --surface-page: #fafafb;
+  --surface-card: #ffffff;
+  --surface-raised: #efeff2;
+  --surface-hover: #e6e6eb;
+  --surface-chrome: rgba(250, 250, 251, 0.82);
+  --surface-scrim: rgba(15, 15, 18, 0.34);
+
+  /* Hairlines & top highlight */
+  --hairline: rgba(22, 22, 24, 0.08);
+  --hairline-strong: rgba(22, 22, 24, 0.15);
+  --highlight-top: inset 0 1px 0 rgba(255, 255, 255, 0.72);
+
+  /* Three text roles */
+  --text-primary: #161618;
+  --text-secondary: #52525b;
+  --text-muted: #6c6c75;
+
+  /* Primary control */
+  --btn-primary-bg: #161618;
+  --btn-primary-bg-hover: #27272a;
+  --btn-primary-fg: #ffffff;
+
+  /* Single cobalt studio accent (WCAG AA 5.5:1 on white) */
+  --accent: #0066cc;
+  --accent-fg: #ffffff;
+  --accent-ink: #0058b3;
+  --accent-soft: rgba(0, 102, 204, 0.09);
+  --accent-ring: rgba(0, 102, 204, 0.28);
+
+  /* Toned semantic roles */
+  --positive: #15803d;
+  --positive-soft: rgba(21, 128, 61, 0.1);
+  --warning: #b45309;
+  --warning-soft: rgba(180, 83, 9, 0.1);
+  --negative: #dc2626;
+  --negative-soft: rgba(220, 38, 38, 0.1);
+
+  /* Soft neutral shadows */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
+  --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.1), 0 2px 6px rgba(0, 0, 0, 0.05);
+
+  /* Editor surface */
+  --editor-bg: #ffffff;
+  --editor-gutter: #f7f7f9;
+  --editor-line-active: rgba(22, 22, 24, 0.03);
+  --editor-selection: rgba(0, 102, 204, 0.18);
+  --editor-match: rgba(180, 83, 9, 0.18);
+  --editor-match-active: rgba(180, 83, 9, 0.36);
+
+  /* Syntax fallback tokens */
+  --syn-keyword: #7c3aed;
+  --syn-string: #15803d;
+  --syn-comment: #888894;
+  --syn-number: #b45309;
+  --syn-function: #0058b3;
+  --syn-builtin: #0e7490;
+  --syn-punctuation: #6b6b76;
+}
+
+:root {
+  /* Typography */
+  --font-sans: 'Instrument Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text',
+    system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo,
+    Consolas, monospace;
+
+  /* 4px Spacing Scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* Nested Radii (inner = outer - padding) */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-panel: 16px;
+  --radius-sheet: 20px;
+
+  /* Layout metrics */
+  --sidebar-width: 268px;
+  --topbar-height: 56px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 140ms;
+  --dur-mid: 200ms;
+  --dur-slow: 320ms;
+}
+
+/* Accessibility adaptations (Apple Design §14) */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  [data-theme='dark'] {
+    --surface-chrome: #141416;
+  }
+  [data-theme='light'] {
+    --surface-chrome: #fafafb;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root,
+  [data-theme='dark'] {
+    --hairline: rgba(237, 237, 239, 0.22);
+    --hairline-strong: rgba(237, 237, 239, 0.36);
+    --surface-chrome: #141416;
+  }
+  [data-theme='light'] {
+    --hairline: rgba(22, 22, 24, 0.22);
+    --hairline-strong: rgba(22, 22, 24, 0.36);
+    --surface-chrome: #fafafb;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overscroll-behavior: none;
+}
+
+body {
+  background: var(--surface-page);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 400;
+  font-optical-sizing: auto;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+  transition:
+    background-color var(--dur-mid) var(--ease-out),
+    color var(--dur-mid) var(--ease-out);
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--hairline-strong);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

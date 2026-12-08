@@ -1,0 +1,31 @@
+{
+  "driver": "v2driver.lua",
+  "modules": {
+    "src.antidebug": "src/antidebug.lua",
+    "src.ast": "src/ast.lua",
+    "src.autofix": "src/autofix.lua",
+    "src.big": "src/big.lua",
+    "src.bytecode": "src/bytecode.lua",
+    "src.compiler": "src/compiler.lua",
+    "src.consts": "src/consts.lua",
+    "src.flatten": "src/flatten.lua",
+    "src.integrity": "src/integrity.lua",
+    "src.lexer": "src/lexer.lua",
+    "src.obfuscate": "src/obfuscate.lua",
+    "src.opaque": "src/opaque.lua",
+    "src.parser": "src/parser.lua",
+    "src.scope": "src/scope.lua",
+    "src.selfmod": "src/selfmod.lua",
+    "src.split": "src/split.lua",
+    "src.strings": "src/strings.lua",
+    "src.vmgen": "src/vmgen.lua",
+    "v1.src.compiler": "v1/src/compiler.lua",
+    "v1.src.lexer": "v1/src/lexer.lua",
+    "v1.src.parser": "v1/src/parser.lua",
+    "v1.src.resolver": "v1/src/resolver.lua",
+    "v1.src.strings": "v1/src/strings.lua",
+    "v1.src.transforms": "v1/src/transforms.lua",
+    "v1.src.util": "v1/src/util.lua",
+    "v1.src.vmgen": "v1/src/vmgen.lua"
+  }
+}
