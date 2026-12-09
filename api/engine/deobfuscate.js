@@ -2,7 +2,7 @@ import { enforceRateLimit, requireOwner } from '../_auth.js';
 import { LIMITS } from '../_redis.js';
 import { runServerDeobfuscation } from '../../engines/run-deobfuscate.js';
 
-const ALLOWED_ENGINES = new Set(['prometheus', 'moonveil']);
+const ALLOWED_ENGINES = new Set(['prometheus', 'moonveil', 'luraph']);
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -33,6 +33,7 @@ export default async function handler(req, res) {
       engine,
       mode: result.mode || 'full',
       layers: result.layers,
+      detected: result.detected,
       output: result.output,
     });
   } catch (err) {

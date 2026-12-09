@@ -71,6 +71,12 @@ export const DEOBFUSCATOR_ENGINES = [
     shortName: 'MoonVeil',
     tagline: 'Decompile MoonVeil 1.4.5 VM and source layers',
   },
+  {
+    id: 'luraph',
+    name: 'Luraph v15 / v14.x',
+    shortName: 'Luraph',
+    tagline: 'Deobfuscate Luraph v15 & v14 scripts in Roblox Luau sandbox',
+  },
 ];
 
 export function getObfuscatorMeta(id) {

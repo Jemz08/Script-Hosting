@@ -475,6 +475,11 @@ export const useAppStore = create((set, get) => ({
         );
       } else if (engineId === 'moonveil' && result.mode === 'wasm-clean') {
         toast.success('Inlined constant loadstring payloads', { id: toastId });
+      } else if (engineId === 'luraph' && result.mode === 'wasm-sandbox') {
+        toast.success(
+          `Deobfuscated (${result.detected || 'Luraph'}) in server sandbox — review and save`,
+          { id: toastId }
+        );
       } else {
         toast.success(`Deobfuscated with ${meta.name} — review and save`, {
           id: toastId,

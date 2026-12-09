@@ -317,7 +317,240 @@ async function runMoonVeilDeob(source) {
   return { mode: 'wasm-dump', layers: layers.length, output: out.join('\n') + '\n' };
 }
 
+// ============================================================================
+// 3. LURAPH v15 / v14.x (Remote Python+Luau devirtualizer OR server Luau WASM sandbox)
+// ============================================================================
+const LURAPH_HEADER_RE = /This file was protected using Luraph Obfuscator v(\d+)(?:\.(\d+))?/;
+const LURAPH_HEADER_LINE_RE =
+  /\s*--[ \t]*This file was protected using Luraph Obfuscator v[\d.]+[ \t]*\[https?:\/\/lura\.ph\/?\]/;
+
+let luraphRuntimePromise = null;
+async function getLuraphRuntime() {
+  if (luraphRuntimePromise) return luraphRuntimePromise;
+  const dir = path.join(ENGINES_ROOT, 'luraph');
+  luraphRuntimePromise = Promise.all([
+    fs.readFile(path.join(dir, 'envlog.luau'), 'utf8'),
+    fs.readFile(path.join(dir, 'unicode_data.luau'), 'ascii'),
+    fs.readFile(path.join(dir, 'roblox_api.luau'), 'ascii'),
+    fs.readFile(path.join(dir, 'datatypes.luau'), 'utf8'),
+  ])
+    .then(([envlog, unicodeData, robloxApi, datatypes]) => ({
+      envlog: envlog.replace('--!nocheck', ''),
+      unicodeData: unicodeData.replace('--!nocheck', ''),
+      robloxApi: robloxApi.replace('--!nocheck', ''),
+      datatypes: datatypes.replace('--!nocheck', ''),
+    }))
+    .catch((err) => {
+      luraphRuntimePromise = null;
+      throw err;
+    });
+  return luraphRuntimePromise;
+}
+
+function restoreLuraphHeaderNewline(source) {
+  const m = LURAPH_HEADER_LINE_RE.exec(source);
+  if (m) {
+    const end = m.index + m[0].length;
+    const next = source[end];
+    if (next && next !== '\n' && next !== '\r') {
+      return source.slice(0, end) + '\n' + source.slice(end).replace(/^[ \t]+/, '');
+    }
+  }
+  return source;
+}
+
+function detectLuraphLabel(source) {
+  const head = source.slice(0, 500);
+  const m = LURAPH_HEADER_RE.exec(head);
+  if (m) return `Luraph v${m[1]}${m[2] ? `.${m[2]}` : ''}`;
+  const trimmed = source.trimStart().slice(0, 4000);
+  if (trimmed.startsWith('return setmetatable({') && source.slice(0, 200000).includes('LPH')) {
+    return 'Luraph v15';
+  }
+  if (trimmed.startsWith('return({') || trimmed.startsWith('return(function()')) {
+    return 'Luraph v14.x';
+  }
+  return 'Luau Sandbox Trace';
+}
+
+function tidyLuraphOutput(rawBody) {
+  let res = rawBody
+    .replace(/\x00CHUNK \S+\n[0-9a-f]*\n/g, '')
+    .replace(/\x00(?:PROTOS|FORCE|P2D|TRIGGER|P2DMISS)[^\n]*\n?/g, '')
+    .replace(/^[^\S\n]*--@\d+[^\n]*\n?/gm, '');
+
+  const lines = res.split('\n');
+  const clean = [];
+  let inMetaList = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (
+      trimmed.startsWith('-- URLs requested:') ||
+      trimmed.startsWith('-- remotes fired/invoked:') ||
+      trimmed.startsWith('-- non-standard globals touched:') ||
+      trimmed.startsWith('-- anti-tamper trap')
+    ) {
+      inMetaList = true;
+      continue;
+    }
+    if (inMetaList) {
+      if (trimmed.startsWith('--   ') || trimmed === '--') continue;
+      inMetaList = false;
+    }
+    if (
+      trimmed.startsWith('-- [envlog]') ||
+      trimmed.startsWith('-- isfolder(') ||
+      trimmed.startsWith('-- isfile(') ||
+      trimmed.startsWith('-- identifyexecutor(') ||
+      trimmed.startsWith('-- condition:') ||
+      trimmed.startsWith('-- loadstring() of') ||
+      trimmed.startsWith('-- run status:') ||
+      /^--\s*\d+\s+statements recorded/.test(trimmed)
+    ) {
+      continue;
+    }
+    clean.push(line);
+  }
+
+  let outLines = clean.join('\n').replace(/^\n+/, '').split('\n');
+  let cut = 0;
+  for (let i = 0; i < Math.min(outLines.length, 120); i++) {
+    if (
+      outLines[i].includes('Path2D:GetTangentOnCurveArcLength') ||
+      outLines[i].includes('ScreenGui:Destroy()')
+    ) {
+      cut = i + 1;
+    }
+  }
+  if (cut > 0) {
+    outLines = outLines.slice(cut);
+  }
+  return outLines.join('\n').replace(/^\n+/, '').trimEnd();
+}
+
+async function runLuraphDeob(source) {
+  const serviceUrl = (process.env.LURAPH_API_URL || '').replace(/\/+$/, '');
+  if (serviceUrl) {
+    const headers = { 'Content-Type': 'application/json' };
+    if (process.env.LURAPH_API_SECRET) {
+      headers.Authorization = `Bearer ${process.env.LURAPH_API_SECRET}`;
+    }
+    const upstream = await fetch(`${serviceUrl}/deobfuscate`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ source }),
+    });
+    const data = await upstream.json().catch(() => ({}));
+    if (!upstream.ok || !data.ok) {
+      throw new Error(data.error || `Luraph service failed (${upstream.status})`);
+    }
+    return { mode: 'full', output: String(data.output || '') };
+  }
+
+  const normalized = restoreLuraphHeaderNewline(
+    String(source).replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+  );
+  const detected = detectLuraphLabel(normalized);
+  const rt = await getLuraphRuntime();
+
+  const loadstringShim = `
+local __host_ls = __HOST_LOADSTRING
+function loadstring(src, name)
+  local r = __host_ls(tostring(src or ""), tostring(name or "=loadstring"))
+  if type(r) == "function" then return r end
+  return nil, tostring(r)
+end
+`;
+
+  const harness = [
+    loadstringShim,
+    `local __SOURCE = ${luaLongString(normalized)}`,
+    'local __CONFIG = { time_budget = 18, max_stmts = 150000, max_block = 20000, executor = "Wave", heartbeat = false }',
+    'local __P2D = {}',
+    'local __CHUNKS = {}',
+    `local __UNICODE = (function()\n${rt.unicodeData}\nend)()`,
+    `local __ROBLOX = (function()\n${rt.robloxApi}\nend)()`,
+    `__ROBLOX.datatypes = (function()\n${rt.datatypes}\nend)()`,
+    rt.envlog,
+  ].join('\n');
+
+  const MAX_CAPTURE_BYTES = 12 * 1024 * 1024;
+  let capturedBytes = 0;
+  const captured = [];
+
+  let state;
+  state = await LuauState.createAsync({
+    print: (...args) => {
+      if (capturedBytes >= MAX_CAPTURE_BYTES) return;
+      const line = args.map((a) => String(a)).join('\t');
+      if (line.startsWith('\x00HB')) return;
+      capturedBytes += line.length + 1;
+      captured.push(line);
+    },
+    __HOST_LOADSTRING: (src, name) => {
+      try {
+        return state.loadstring(String(src), String(name || '=loadstring'), false);
+      } catch (err) {
+        return String(err?.message || err || 'loadstring error');
+      }
+    },
+  });
+
+  try {
+    const fn = await state.loadstring(harness, 'luraph_harness', true);
+    try {
+      await fn();
+    } catch (err) {
+      if (captured.length === 0) {
+        throw new Error(`Luraph Luau sandbox halted: ${err?.message || err}`);
+      }
+    }
+  } finally {
+    try {
+      state.destroy();
+    } catch {}
+  }
+
+  const fullOut = captured.join('\n').replace(/\r\n/g, '\n');
+  const match = /\x00ENVLOG-BEGIN\n([\s\S]*?)\x00ENVLOG-END/.exec(fullOut);
+  if (!match) {
+    throw new Error(
+      'Luraph sandbox finished without producing a trace. For full Python SCCP/CFG devirtualization, deploy services/luraph and set LURAPH_API_URL.'
+    );
+  }
+
+  const rawBody = match[1];
+  const cleaned = tidyLuraphOutput(rawBody);
+  if (cleaned) {
+    return {
+      mode: 'wasm-sandbox',
+      detected,
+      output: `-- Deobfuscated with ${detected} (Server Luau Sandbox)\n\n${cleaned}\n`,
+    };
+  }
+
+  const fallback = rawBody
+    .replace(/\x00CHUNK \S+\n[0-9a-f]*\n/g, '')
+    .replace(/\x00(?:PROTOS|FORCE|P2D|TRIGGER|P2DMISS)[^\n]*\n?/g, '')
+    .replace(/^[^\S\n]*--@\d+[^\n]*\n?/gm, '')
+    .trim();
+
+  if (!fallback) {
+    throw new Error(
+      `No observable output was emitted by ${detected} in sandbox mode. Deploy services/luraph & set LURAPH_API_URL for full CFG devirtualization.`
+    );
+  }
+
+  return {
+    mode: 'wasm-sandbox',
+    detected,
+    output: `-- ${detected} (Server Luau Sandbox Trace)\n\n${fallback}\n`,
+  };
+}
+
 export async function runServerDeobfuscation(engineId, source) {
   if (engineId === 'moonveil') return runMoonVeilDeob(source);
+  if (engineId === 'luraph') return runLuraphDeob(source);
   return runPrometheusDeob(source);
 }
