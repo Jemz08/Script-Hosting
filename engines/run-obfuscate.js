@@ -8,6 +8,8 @@ import { generateLuaObfV2 } from './luaobfv2/engine.js';
 import { minifyLua } from './luaobfv2/minifier.js';
 
 const ENGINES_ROOT = path.dirname(fileURLToPath(import.meta.url));
+const WASMOON_WASM_PATH = path.join(ENGINES_ROOT, 'wasm', 'glue.wasm');
+const WASMOON51_WASM_PATH = path.join(ENGINES_ROOT, 'wasm', 'liblua5.1.wasm');
 
 function luaLongString(text) {
   let eq = '';
@@ -18,53 +20,19 @@ function luaLongString(text) {
 }
 
 // ============================================================================
-// 1. PROMETHEUS (Wasmoon Lua 5.4)
+// 1. PROMETHEUS (Wasmoon Lua 5.4 + bundled local sources)
 // ============================================================================
-const PROM_REPOS = ['levno-710/Prometheus', 'prometheus-lua/Prometheus'];
 let promSourcesPromise = null;
 
 async function fetchPrometheusSources() {
   if (promSourcesPromise) return promSourcesPromise;
-  promSourcesPromise = (async () => {
-    for (const repo of PROM_REPOS) {
-      try {
-        const listRes = await fetch(
-          `https://data.jsdelivr.com/v1/packages/gh/${repo}@master?structure=flat`
-        );
-        if (!listRes.ok) continue;
-        const data = await listRes.json();
-        const files = (data.files || []).filter(
-          (f) => f.name && f.name.startsWith('/src/') && f.name.endsWith('.lua')
-        );
-        if (!files.length) continue;
-
-        const sources = {};
-        const cdn = `https://cdn.jsdelivr.net/gh/${repo}@master/`;
-        let idx = 0;
-        const pull = async () => {
-          while (idx < files.length) {
-            const rel = files[idx++].name.replace(/^\//, '');
-            const r = await fetch(cdn + rel);
-            if (!r.ok) throw new Error(`fetch ${rel} (${r.status})`);
-            const mod = rel
-              .replace(/^src\//, '')
-              .replace(/\.lua$/, '')
-              .split('/')
-              .join('.');
-            sources[mod] = await r.text();
-          }
-        };
-        await Promise.all(Array.from({ length: 8 }, pull));
-        return sources;
-      } catch {
-        continue;
-      }
-    }
-    throw new Error('Could not load Prometheus sources');
-  })().catch((err) => {
-    promSourcesPromise = null;
-    throw err;
-  });
+  promSourcesPromise = fs
+    .readFile(path.join(ENGINES_ROOT, 'prometheus', 'sources.json'), 'utf8')
+    .then((raw) => JSON.parse(raw))
+    .catch((err) => {
+      promSourcesPromise = null;
+      throw err;
+    });
   return promSourcesPromise;
 }
 
@@ -88,7 +56,7 @@ end`;
   const prettyPrint = Boolean(options.prettyPrint);
   const seed = crypto.randomInt(1, 2147483646);
 
-  const lua = await new LuaFactory().createEngine({ openStandardLibs: true });
+  const lua = await new LuaFactory(WASMOON_WASM_PATH).createEngine({ openStandardLibs: true });
   try {
     const res = await lua.doString(`
 _G.arg = _G.arg or {}
@@ -222,7 +190,7 @@ async function runClax(source, options = {}) {
   const seed = crypto.randomInt(1, 2147483646);
   const parts = [];
 
-  const lua = await new LuaFactory().createEngine({ openStandardLibs: true });
+  const lua = await new LuaFactory(WASMOON_WASM_PATH).createEngine({ openStandardLibs: true });
   try {
     lua.global.set('__PUSH', (part) => {
       parts.push(String(part));
@@ -313,7 +281,7 @@ async function runZeroLua(source, options = {}) {
   const prettyPrint = Boolean(options.prettyPrint);
   const seed = crypto.randomInt(1, 2147483645);
 
-  const lua = await new LuaFactory().createEngine({ openStandardLibs: true });
+  const lua = await new LuaFactory(WASMOON_WASM_PATH).createEngine({ openStandardLibs: true });
   try {
     const res = await lua.doString(`
 _G.arg = _G.arg or {}
@@ -370,7 +338,10 @@ return { ok = ok, output = ok and outOrErr or "", error = ok and "" or outOrErr 
 // 5. LuaObfuscatorV2 (Real Lua 5.1 WASM + FiOne VM + luamin)
 // ============================================================================
 async function runLuaObfV2(source, options = {}) {
-  const lua51 = await Lua51.create({ openStandardLibs: true });
+  const lua51 = await Lua51.create({
+    openStandardLibs: true,
+    customWasmUri: WASMOON51_WASM_PATH,
+  });
   let bytecode;
   try {
     const hex = await lua51.doString(`

@@ -464,11 +464,6 @@ end)()`;
         if (token.type === 'id' && token.value === 'export' && this.tokens[i + 1]?.value === 'type') fail('Luau type declarations are not supported in VM mode', token.pos);
         if (token.type === 'id' && token.value === 'type' && this.tokens[i + 1]?.type === 'id' && this.tokens[i + 2]?.value === '=') fail('Luau type declarations are not supported in VM mode', token.pos);
       }
-      for (const token of this.tokens) {
-        if (token.type === 'id' && ['load', 'loadstring', 'dofile'].includes(token.value)) {
-          fail('dynamic source loading (' + token.value + ') is not supported because code loaded at runtime would bypass whole-source VM compilation; compile the loaded source separately and call its protected output', token.pos);
-        }
-      }
     }
     peek(offset = 0) { return this.tokens[Math.min(this.index + offset, this.tokens.length - 1)]; }
     at(value) { return this.peek().value === value; }

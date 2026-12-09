@@ -5,6 +5,7 @@ import { LuaFactory } from 'wasmoon';
 import { LuauState } from 'luau-web';
 
 const ENGINES_ROOT = path.dirname(fileURLToPath(import.meta.url));
+const WASMOON_WASM_PATH = path.join(ENGINES_ROOT, 'wasm', 'glue.wasm');
 
 function luaLongString(text) {
   let eq = '';
@@ -15,46 +16,19 @@ function luaLongString(text) {
 }
 
 // ============================================================================
-// 1. PROMETHEUS DEOBFUSCATOR V2 (Wasmoon Lua 5.4)
+// 1. PROMETHEUS DEOBFUSCATOR V2 (Wasmoon Lua 5.4 + bundled local sources)
 // ============================================================================
-const DEOB_REPO = '0x251/Prometheus-DeobfuscatorV2';
 let deobSourcesPromise = null;
 
 async function fetchPrometheusDeobSources() {
   if (deobSourcesPromise) return deobSourcesPromise;
-  deobSourcesPromise = (async () => {
-    const res = await fetch(
-      `https://data.jsdelivr.com/v1/packages/gh/${DEOB_REPO}@main?structure=flat`
-    );
-    if (!res.ok) throw new Error(`Deobfuscator list failed (${res.status})`);
-    const data = await res.json();
-    const files = (data.files || [])
-      .filter((f) => f.name && f.name.startsWith('/src/') && f.name.endsWith('.lua'))
-      .map((f) => f.name.replace(/^\//, ''));
-    if (!files.length) throw new Error('No Lua sources found for Prometheus Deobfuscator');
-
-    const sources = {};
-    const cdn = `https://cdn.jsdelivr.com/gh/${DEOB_REPO}@main/`;
-    let idx = 0;
-    const pull = async () => {
-      while (idx < files.length) {
-        const rel = files[idx++];
-        const r = await fetch(cdn + rel);
-        if (!r.ok) throw new Error(`fetch ${rel} (${r.status})`);
-        const mod = rel
-          .replace(/^src\//, '')
-          .replace(/\.lua$/, '')
-          .split('/')
-          .join('.');
-        sources[mod] = await r.text();
-      }
-    };
-    await Promise.all(Array.from({ length: 8 }, pull));
-    return sources;
-  })().catch((err) => {
-    deobSourcesPromise = null;
-    throw err;
-  });
+  deobSourcesPromise = fs
+    .readFile(path.join(ENGINES_ROOT, 'prometheus-deob', 'sources.json'), 'utf8')
+    .then((raw) => JSON.parse(raw))
+    .catch((err) => {
+      deobSourcesPromise = null;
+      throw err;
+    });
   return deobSourcesPromise;
 }
 
@@ -71,7 +45,7 @@ end`;
     })
     .join('\n');
 
-  const lua = await new LuaFactory().createEngine({ openStandardLibs: true });
+  const lua = await new LuaFactory(WASMOON_WASM_PATH).createEngine({ openStandardLibs: true });
   try {
     const res = await lua.doString(`
 _G.arg = _G.arg or {}
@@ -90,9 +64,50 @@ if not Enum then Enum = {} end
 if not math.log10 then math.log10 = function(v) return math.log(v, 10) end end
 if not os.getenv then os.getenv = function() return nil end end
 
-local Deob = require("deob.pipeline")
+local Pipeline = require("deob.pipeline")
+local Enums = require("prometheus.enums")
+local UnwrapFunction = require("deob.steps.UnwrapFunction")
+local ConstantArrayDecode = require("deob.steps.ConstantArrayDecode")
+local FoldNumbers = require("deob.steps.FoldNumbers")
+local EnvNormalize = require("deob.steps.EnvNormalize")
+local FoldConcats = require("deob.steps.FoldConcats")
+local UndoSplitStrings = require("deob.steps.UndoSplitStrings")
+local UndoEncryptStrings = require("deob.steps.UndoEncryptStrings")
+local UndoProxifyLocals = require("deob.steps.UndoProxifyLocals")
+local Cleanup = require("deob.steps.CleanupObfuscatorScaffold")
+local UndoVmify = require("deob.steps.UndoVmify")
+local DynamicTrace = require("deob.steps.DynamicTrace")
+
+local src = ${luaLongString(source)}
 local ok, outOrErr = xpcall(function()
-  return Deob.run(${luaLongString(source)})
+  local function buildPipeline(luaVer)
+    local p = Pipeline:new({ LuaVersion = luaVer, PrettyPrint = true })
+      :add(UnwrapFunction:new())
+      :add(ConstantArrayDecode:new())
+      :add(FoldNumbers:new())
+      :add(EnvNormalize:new())
+      :add(FoldConcats:new())
+      :add(UndoSplitStrings:new())
+      :add(UndoEncryptStrings:new())
+      :add(UndoProxifyLocals:new())
+      :add(Cleanup:new())
+      :add(UndoVmify:new())
+      :add(DynamicTrace:new({ level = "prints" }))
+    p.source = src
+    return p:apply(src)
+  end
+  local okU, res = pcall(buildPipeline, Enums.LuaVersion.LuaU)
+  if not okU then
+    res = buildPipeline(Enums.LuaVersion.Lua51)
+  end
+  res = tostring(res or ""):gsub("\\\\(%d%d%d)", function(d)
+    local n = tonumber(d)
+    if n and n >= 32 and n <= 126 and n ~= 34 and n ~= 39 and n ~= 92 then
+      return string.char(n)
+    end
+    return "\\\\" .. d
+  end)
+  return res
 end, debug.traceback)
 return { ok = ok, output = ok and outOrErr or "", error = ok and "" or outOrErr }
 `);
