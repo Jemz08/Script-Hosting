@@ -83,7 +83,7 @@ export function MasterLoaderStudio({ isMobile }) {
   const [previewLoading, setPreviewLoading] = useState(false);
 
   // Optional loader obfuscation
-  const [obfEngine, setObfEngine] = useState('prometheus');
+  const [obfEngine, setObfEngine] = useState('aegisvm');
   const [publishingObf, setPublishingObf] = useState(false);
 
   const loadConfig = useCallback(async () => {
@@ -604,6 +604,24 @@ export function MasterLoaderStudio({ isMobile }) {
                     );
                   })}
                 </div>
+              </div>
+
+              <div className="studio-toggle-row">
+                <div>
+                  <div className="studio-toggle-title">
+                    Auto-unload loader when running a script
+                  </div>
+                  <div className="studio-toggle-desc">
+                    Automatically fades out and destroys the Nucleus UI loader right as a selected loadstring starts running.
+                  </div>
+                </div>
+                <Switch.Root
+                  checked={activeVariant.autoUnload !== false}
+                  onCheckedChange={(checked) => updateVariantField('autoUnload', checked)}
+                  className="ui-switch"
+                >
+                  <Switch.Thumb className="ui-switch-thumb" />
+                </Switch.Root>
               </div>
 
               {variant === 'keyed' ? (

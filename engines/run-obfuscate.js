@@ -6,6 +6,7 @@ import { LuaFactory } from 'wasmoon';
 import { Lua as Lua51 } from 'wasmoon-lua5.1';
 import { generateLuaObfV2 } from './luaobfv2/engine.js';
 import { minifyLua } from './luaobfv2/minifier.js';
+import { runAegisVM } from './aegisvm/index.js';
 
 const ENGINES_ROOT = path.dirname(fileURLToPath(import.meta.url));
 const WASMOON_WASM_PATH = path.join(ENGINES_ROOT, 'wasm', 'glue.wasm');
@@ -375,6 +376,7 @@ async function runLuaObfV2(source, options = {}) {
 }
 
 export async function runServerObfuscation(engineId, source, options = {}) {
+  if (engineId === 'aegisvm') return runAegisVM(source, options);
   if (engineId === 'prometheus') return runPrometheus(source, options);
   if (engineId === 'luarn') return runLuaRN(source, options);
   if (engineId === 'clax') return runClax(source, options);

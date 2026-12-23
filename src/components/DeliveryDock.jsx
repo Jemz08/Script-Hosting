@@ -49,6 +49,17 @@ const CLAX_PRESETS = [
   { value: 'strong', label: 'Strong', hint: 'All layers with self-modifying bytecode' },
 ];
 
+const AEGIS_TIERS = [
+  { value: 'standard', label: 'Standard', hint: 'Fast custom BST VM with Base91 & CBC cipher' },
+  { value: 'maximum', label: 'Maximum', hint: 'Rolling-key CFG, cloned opcodes & state-tied junk' },
+  { value: 'fortress', label: 'Fortress', hint: '3x clones, flattened loader, decoys & full hardening' },
+];
+
+const AEGIS_ID_STYLES = [
+  { value: 'confusable', label: 'Confusable (lI1O0)', hint: 'Visually high-entropy polymorphic identifiers' },
+  { value: 'compact', label: 'Compact', hint: 'Smallest output size with randomized short names' },
+];
+
 const ZEROLUA_PROFILES = [
   { value: 'SAFE', label: 'Safe', hint: 'Flat operand layout for maximum compatibility' },
   { value: 'PERFORMANCE', label: 'Performance', hint: 'Low-overhead polymorphic dispatch' },
@@ -211,6 +222,39 @@ export function DeliveryDock() {
                       onChange={setObfEngine}
                       options={engineSelectOptions}
                     />
+
+                    {obfEngine === 'aegisvm' ? (
+                      <>
+                        <OptionSelect
+                          label="Hardening tier"
+                          value={activeOpts.tier || 'fortress'}
+                          onChange={(v) => updateObfOption('tier', v)}
+                          options={AEGIS_TIERS}
+                        />
+                        <OptionSelect
+                          label="Identifier style"
+                          value={activeOpts.identifierStyle || 'confusable'}
+                          onChange={(v) =>
+                            updateObfOption('identifierStyle', v)
+                          }
+                          options={AEGIS_ID_STYLES}
+                        />
+                        <OptionSwitch
+                          title="Anti-EnvLogger & anti-dumper"
+                          hint="Binds rolling key to Roblox DataModel invariants & poisons dumpers"
+                          checked={activeOpts.antiDumper !== false}
+                          onChange={(v) => updateObfOption('antiDumper', v)}
+                        />
+                        <OptionSwitch
+                          title="Ephemeral fragmented strings"
+                          hint="Decrypts sharded strings just-in-time without a plaintext table"
+                          checked={activeOpts.ephemeralStrings !== false}
+                          onChange={(v) =>
+                            updateObfOption('ephemeralStrings', v)
+                          }
+                        />
+                      </>
+                    ) : null}
 
                     {obfEngine === 'prometheus' ? (
                       <>

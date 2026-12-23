@@ -1,5 +1,17 @@
 export const OBFUSCATOR_ENGINES = [
   {
+    id: 'aegisvm',
+    name: 'AegisVM v1 (Custom)',
+    shortName: 'AegisVM',
+    tagline: 'Exclusive rolling-key polymorphic VM with fragmented JIT strings & anti-EnvLogger',
+    defaults: {
+      tier: 'fortress',
+      antiDumper: true,
+      ephemeralStrings: true,
+      identifierStyle: 'confusable',
+    },
+  },
+  {
     id: 'prometheus',
     name: 'Prometheus',
     shortName: 'Prometheus',
@@ -101,11 +113,11 @@ export function createDefaultObfOptions() {
 
 export function normalizeStoredObfuscator(raw) {
   if (!raw || typeof raw !== 'object') {
-    return { engine: 'prometheus', options: { ...OBFUSCATOR_ENGINES[0].defaults } };
+    return { engine: 'aegisvm', options: { ...OBFUSCATOR_ENGINES[0].defaults } };
   }
   const engineId = OBFUSCATOR_ENGINES.some((e) => e.id === raw.engine)
     ? raw.engine
-    : 'prometheus';
+    : 'aegisvm';
   const meta = getObfuscatorMeta(engineId);
   const { engine: _ignored, ...rest } = raw;
   return {
@@ -118,6 +130,14 @@ export function formatProtectionSummary(engineId, options) {
   const meta = getObfuscatorMeta(engineId);
   const opts = { ...meta.defaults, ...(options || {}) };
 
+  if (engineId === 'aegisvm') {
+    const tierMap = {
+      standard: 'Standard',
+      maximum: 'Maximum',
+      fortress: 'Fortress',
+    };
+    return `${meta.shortName} · ${tierMap[opts.tier] || 'Fortress'}`;
+  }
   if (engineId === 'prometheus') {
     const dialect = opts.luaVersion === 'Lua51' ? 'Lua 5.1' : 'Luau';
     return `${meta.shortName} · ${opts.preset} · ${dialect}`;

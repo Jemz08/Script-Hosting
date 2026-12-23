@@ -33,6 +33,7 @@ export function getDefaultMasterConfig() {
     lockKeyedScripts: true,
     free: {
       enabled: true,
+      autoUnload: true,
       title: 'Free Hub',
       subtitle: 'Free Edition',
       theme: 'Violet',
@@ -44,6 +45,7 @@ export function getDefaultMasterConfig() {
     },
     keyed: {
       enabled: true,
+      autoUnload: true,
       title: 'Premium Hub',
       subtitle: 'Key Edition',
       theme: 'Midnight',
@@ -164,6 +166,10 @@ export function normalizeMasterConfig(raw, existing = null) {
     const theme = NUCLEUS_THEMES.includes(vIn.theme) ? vIn.theme : vBase.theme;
     const next = {
       enabled: vIn.enabled !== false,
+      autoUnload:
+        vIn.autoUnload !== undefined
+          ? Boolean(vIn.autoUnload)
+          : vPrev?.autoUnload !== false,
       title: cleanText(vIn.title, 64, vBase.title) || vBase.title,
       subtitle: cleanText(vIn.subtitle, 80, vBase.subtitle),
       theme,
@@ -258,8 +264,10 @@ export function redactMasterConfigForOwner(cfg) {
 export function computeVariantConfigHash(cfg, variant) {
   const v = variant === 'keyed' ? cfg.keyed : cfg.free;
   const material = JSON.stringify({
+    templateVer: 2,
     hubAuthor: cfg.hubAuthor,
     discordUrl: cfg.discordUrl,
+    autoUnload: v?.autoUnload !== false,
     title: v?.title,
     subtitle: v?.subtitle,
     theme: v?.theme,

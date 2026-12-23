@@ -41,6 +41,7 @@ export function buildNucleusLoaderLua(cfg, variant, origin) {
   const author = cfg.hubAuthor || 'Script Manager';
   const theme = v?.theme || (isKeyed ? 'Midnight' : 'Violet');
   const discordUrl = cfg.discordUrl || '';
+  const autoUnload = v?.autoUnload !== false;
   const scripts = Array.isArray(v?.scripts) ? v.scripts : [];
   const baseOrigin = String(origin || 'https://script-hosting-three.vercel.app').replace(/\/+$/, '');
   const keyPortalUrl = `${baseOrigin}/key`;
@@ -230,13 +231,53 @@ export function buildNucleusLoaderLua(cfg, variant, origin) {
   }
   lines.push('');
 
-  // Script execution helper
+  // Script execution helper (with optional auto-unload on launch)
   lines.push('local running = {}');
+  if (autoUnload) {
+    lines.push('local launching = false');
+    lines.push('local unloaded = false');
+    lines.push('local function unloadLoader()');
+    lines.push('    if unloaded then');
+    lines.push('        return');
+    lines.push('    end');
+    lines.push('    unloaded = true');
+    if (isKeyed) {
+      lines.push('    KeyState.key = nil');
+    }
+    lines.push('    if Nucleus and type(Nucleus.Unload) == "function" then');
+    lines.push('        pcall(function()');
+    lines.push('            Nucleus:Unload()');
+    lines.push('        end)');
+    lines.push('    elseif Nucleus and type(Nucleus.Destroy) == "function" then');
+    lines.push('        pcall(function()');
+    lines.push('            Nucleus:Destroy()');
+    lines.push('        end)');
+    lines.push('    end');
+    lines.push('    if Window and not Window._destroyed and type(Window.Destroy) == "function" then');
+    lines.push('        pcall(function()');
+    lines.push('            Window:Destroy()');
+    lines.push('        end)');
+    lines.push('    end');
+    lines.push('    Window = nil');
+    lines.push('    running = {}');
+    lines.push('end');
+  }
   lines.push('local function runHostedScript(entry)');
-  lines.push('    if running[entry.id] then');
-  lines.push('        Nucleus:Notify("Already loading", entry.title .. " is currently starting.", "Warning", 3)');
-  lines.push('        return');
-  lines.push('    end');
+  if (autoUnload) {
+    lines.push('    if unloaded then');
+    lines.push('        return');
+    lines.push('    end');
+    lines.push('    if launching then');
+    lines.push('        Nucleus:Notify("Already launching", "Please wait while your script starts.", "Warning", 3)');
+    lines.push('        return');
+    lines.push('    end');
+    lines.push('    launching = true');
+  } else {
+    lines.push('    if running[entry.id] then');
+    lines.push('        Nucleus:Notify("Already loading", entry.title .. " is currently starting.", "Warning", 3)');
+    lines.push('        return');
+    lines.push('    end');
+  }
   lines.push('    running[entry.id] = true');
   lines.push('    local toast = Nucleus:Notify({');
   lines.push('        Title = "Loading " .. entry.title,');
@@ -260,6 +301,7 @@ export function buildNucleusLoaderLua(cfg, variant, origin) {
   lines.push('        end)');
   lines.push('        if not okGet or type(src) ~= "string" or #src == 0 then');
   lines.push('            running[entry.id] = nil');
+  if (autoUnload) lines.push('            launching = false');
   lines.push('            toast:Update({');
   lines.push('                Title = "Download failed",');
   lines.push('                Content = "Could not load " .. entry.title .. ".",');
@@ -272,6 +314,7 @@ export function buildNucleusLoaderLua(cfg, variant, origin) {
   if (isKeyed) {
     lines.push('        if string.sub(src, 1, 16) == "-- ACCESS_DENIED" then');
     lines.push('            running[entry.id] = nil');
+    if (autoUnload) lines.push('            launching = false');
     lines.push('            local reason = string.match(src, "^%-%- ACCESS_DENIED:%s*([^\\r\\n]+)") or "Key rejected or expired."');
     lines.push('            toast:Update({');
     lines.push('                Title = "Access denied",');
@@ -286,6 +329,7 @@ export function buildNucleusLoaderLua(cfg, variant, origin) {
   lines.push('        local fn, compileErr = loadstring(src, "@" .. entry.title)');
   lines.push('        if not fn then');
   lines.push('            running[entry.id] = nil');
+  if (autoUnload) lines.push('            launching = false');
   lines.push('            toast:Update({');
   lines.push('                Title = "Compile error",');
   lines.push('                Content = tostring(compileErr),');
@@ -294,22 +338,31 @@ export function buildNucleusLoaderLua(cfg, variant, origin) {
   lines.push('            })');
   lines.push('            return');
   lines.push('        end');
-  lines.push('        toast:Update({');
-  lines.push('            Title = "Loaded " .. entry.title,');
-  lines.push('            Content = "Script is now running.",');
-  lines.push('            Type = "Success",');
-  lines.push('            Duration = 3,');
-  lines.push('        })');
-  lines.push('        local okExec, execErr = pcall(fn)');
-  lines.push('        running[entry.id] = nil');
-  lines.push('        if not okExec then');
-  lines.push('            Nucleus:Notify({');
-  lines.push('                Title = entry.title .. " error",');
-  lines.push('                Content = tostring(execErr),');
-  lines.push('                Type = "Error",');
-  lines.push('                Duration = 5,');
-  lines.push('            })');
-  lines.push('        end');
+
+  if (autoUnload) {
+    lines.push('        unloadLoader()');
+    lines.push('        local okExec, execErr = pcall(fn)');
+    lines.push('        if not okExec and type(warn) == "function" then');
+    lines.push('            warn("[" .. entry.title .. "] " .. tostring(execErr))');
+    lines.push('        end');
+  } else {
+    lines.push('        toast:Update({');
+    lines.push('            Title = "Loaded " .. entry.title,');
+    lines.push('            Content = "Script is now running.",');
+    lines.push('            Type = "Success",');
+    lines.push('            Duration = 3,');
+    lines.push('        })');
+    lines.push('        local okExec, execErr = pcall(fn)');
+    lines.push('        running[entry.id] = nil');
+    lines.push('        if not okExec then');
+    lines.push('            Nucleus:Notify({');
+    lines.push('                Title = entry.title .. " error",');
+    lines.push('                Content = tostring(execErr),');
+    lines.push('                Type = "Error",');
+    lines.push('                Duration = 5,');
+    lines.push('            })');
+    lines.push('        end');
+  }
   lines.push('    end)');
   lines.push('end');
   lines.push('');

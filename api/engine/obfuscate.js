@@ -3,6 +3,7 @@ import { LIMITS } from '../_redis.js';
 import { runServerObfuscation } from '../../engines/run-obfuscate.js';
 
 const ALLOWED_ENGINES = new Set([
+  'aegisvm',
   'prometheus',
   'luarn',
   'clax',
