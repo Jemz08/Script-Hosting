@@ -28,10 +28,8 @@ function Anti25msTrace:apply(ast, pipeline)
 		local expected = (seed * 19 + 71) % 2147483647
 		pipeline:registerGuardAttestation("Anti25msTrace", function(bs, sMod)
 			local tok = (bs * 19 + 71) % sMod
-			local code = "local _q = rawget; local _sc = (string and string.char) or string.char; local _g = getmetatable; " ..
+			local code = "local _q = rawget; local _sc = (string and string.char) or string.char; " ..
 				"if _q and _sc and _G and (_q(_G, _sc(95,95,50,53,109,115)) ~= nil or _q(_G, _sc(95,95,116,114,97,99,101)) ~= nil or _q(_G, _sc(72,79,79,75,95,76,79,71)) ~= nil) then return 0 " ..
-				"elseif _g and _g(_G) ~= nil then return 0 " ..
-				"elseif game and type and type(game) == _sc(116,97,98,108,101) and _q(game, _sc(71,101,116,83,101,114,118,105,99,101)) == nil and game[_sc(71,101,116,83,101,114,118,105,99,101)] == nil then return 0 " ..
 				"else return " .. tostring(tok) .. " end"
 			return code, tok
 		end, expected)
@@ -41,11 +39,8 @@ function Anti25msTrace:apply(ast, pipeline)
 do
 	local _q = rawget
 	local _sc = string and string.char or function() end
-	local _g = getmetatable
 	if _q and _sc and _G and (_q(_G, _sc(95,95,50,53,109,115)) ~= nil or _q(_G, _sc(95,95,116,114,97,99,101)) ~= nil or _q(_G, _sc(72,79,79,75,95,76,79,71)) ~= nil) then
 		error("[ZeroLua Debug Guard Failed] Anti25msTrace: dumper variable detected in _G", 0)
-	elseif _g and _g(_G) ~= nil then
-		error("[ZeroLua Debug Guard Failed] Anti25msTrace: getmetatable(_G) is not nil", 0)
 	end
 end
 ]]
