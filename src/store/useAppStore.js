@@ -75,6 +75,7 @@ function createEmptyWorkspaceState() {
     servedModalOpen: false,
     deleteModalOpen: false,
     findOpen: false,
+    activeView: 'scripts',
   };
 }
 
@@ -109,6 +110,11 @@ export const useAppStore = create((set, get) => ({
   setDeleteModalOpen: (open) => set({ deleteModalOpen: open }),
   setFindOpen: (open) => set({ findOpen: open }),
   setSidebarFilter: (sidebarFilter) => set({ sidebarFilter }),
+  setActiveView: (view) => {
+    const isOwner = Boolean(get().user?.isOwner);
+    const next = isOwner && (view === 'loaders' || view === 'keys') ? view : 'scripts';
+    set({ activeView: next, mobileDrawerOpen: false });
+  },
 
   // ---- Editor & engine setters ----
   setName: (name) => set({ name }),
@@ -241,7 +247,12 @@ export const useAppStore = create((set, get) => ({
 
   // ---- Scripts CRUD ----
   openScript: async (id, { silent = false } = {}) => {
-    set({ busyAction: 'loading', busyLabel: '', mobileDrawerOpen: false });
+    set({
+      activeView: 'scripts',
+      busyAction: 'loading',
+      busyLabel: '',
+      mobileDrawerOpen: false,
+    });
     try {
       const s = await fetchScriptById(id);
       const rawCode = s.rawCode ?? s.code ?? '';
@@ -293,6 +304,7 @@ export const useAppStore = create((set, get) => ({
       obfEngineOpts: JSON.stringify(activeOpts),
     };
     set({
+      activeView: 'scripts',
       currentId: null,
       name: '',
       code: DEFAULT_DRAFT_CODE,

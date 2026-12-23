@@ -15,6 +15,13 @@ Multi-user Lua and Luau script vault and hosting studio backed by **Firebase Aut
 - **Obfuscators (`POST /api/engine/obfuscate`):** Prometheus, LuaRN v3.2, CLAX V2, ZeroLua v10.1, LuaObfuscatorV2 (real Lua 5.1 WASM + FiOne VM + `luamin`)
 - **Deobfuscators (`POST /api/engine/deobfuscate`):** Prometheus Deobfuscator V2, MoonVeil 1.4.5 (remote `.NET 10` + `luau` service via `services/moonveil/`, with server-side Luau WASM layer extraction fallback), Luraph v15 / v14.x (built-in server-side Luau WASM Roblox sandbox via `engines/luraph/`, plus optional full Python SCCP/CFG/SSA devirtualizer via `services/luraph/`)
 
+## Master Loaders & Linkvertise Key System
+
+- **Dual Nucleus UI Loaders (`api/loader/[variant].js`):** Built on the official `hassanxzayn-lua/Nucleus-UI` v4.14.1 template with 14 themes, categorized script tabs, and optional server-side obfuscation:
+  - **Free Loader (`GET /api/loader/free`):** Runs directly with zero key prompt for your selected free scripts.
+  - **Key-Gated Loader (`GET /api/loader/keyed`):** Uses Nucleus UI's native `KeySystem` prompt and live `Membership` countdown panel. Every script click is verified server-side via `GET /api/loader/run?id=...&key=...&hwid=...`, and key-only scripts are blocked from direct `/api/s/<id>` dumping.
+- **Linkvertise Key Portal (`/key`, `api/key/portal.js`, `api/keys/index.js`):** Public, login-free portal supporting 1–5 Linkvertise Target-Link checkpoints (`/key/checkpoint/1..N`), official server-side **Linkvertise Anti-Bypassing API** (`POST https://publisher.linkvertise.com/api/v1/anti_bypassing`), signed single-use sessions, HWID device locking, and an Owner-only Key Vault for minting/revoking/resetting keys.
+
 ## Required Vercel Environment Variables
 
 ### Public Firebase Web Config (Client)

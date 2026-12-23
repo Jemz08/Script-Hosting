@@ -8,6 +8,10 @@
       "includeFiles": "engines/**"
     }
   },
+  "rewrites": [
+    { "source": "/key", "destination": "/index.html" },
+    { "source": "/key/(.*)", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

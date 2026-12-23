@@ -98,8 +98,11 @@ export async function deleteScriptById(id) {
 }
 
 export async function fetchServedOutput(id) {
+  const token = await getFreshIdToken(false).catch(() => '');
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
   const res = await fetch(`/api/s/${encodeURIComponent(id)}`, {
     cache: 'no-store',
+    headers,
   });
   if (!res.ok) {
     throw new Error(`Could not fetch served script (${res.status})`);
@@ -133,6 +136,129 @@ export async function requestServerDeobfuscation(engine, source) {
   }
   if (!res.ok || !data.ok) {
     throw new Error(data.error || 'Deobfuscation failed');
+  }
+  return data;
+}
+
+// ---- Owner-only Master Loader Config APIs ----
+export async function fetchMasterConfig() {
+  const res = await authedFetch('/api/loader/config', { method: 'GET' });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 403) throw new ForbiddenError(data.error || 'Owner access required');
+  if (!res.ok) throw new Error(data.error || 'Could not load master loader settings');
+  return data;
+}
+
+export async function fetchLoaderPreviewLua(variant) {
+  const res = await authedFetch(
+    `/api/loader/config?preview=${encodeURIComponent(variant)}`,
+    { method: 'GET' }
+  );
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 403) throw new ForbiddenError(data.error || 'Owner access required');
+  if (!res.ok) throw new Error(data.error || 'Could not generate loader preview');
+  return data;
+}
+
+export async function saveMasterConfig(payload) {
+  const res = await authedFetch('/api/loader/config', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 403) throw new ForbiddenError(data.error || 'Owner access required');
+  if (!res.ok) throw new Error(data.error || 'Could not save master loader settings');
+  return data;
+}
+
+// ---- Owner-only Key Vault APIs ----
+export async function fetchOwnerKeys() {
+  const res = await authedFetch('/api/keys', { method: 'GET' });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 403) throw new ForbiddenError(data.error || 'Owner access required');
+  if (!res.ok) throw new Error(data.error || 'Could not load keys');
+  return data;
+}
+
+export async function createOwnerKeys(payload) {
+  const res = await authedFetch('/api/keys', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 403) throw new ForbiddenError(data.error || 'Owner access required');
+  if (!res.ok) throw new Error(data.error || 'Could not create key');
+  return data;
+}
+
+export async function patchOwnerKey(payload) {
+  const res = await authedFetch('/api/keys', {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 403) throw new ForbiddenError(data.error || 'Owner access required');
+  if (!res.ok) throw new Error(data.error || 'Could not update key');
+  return data;
+}
+
+export async function deleteOwnerKey(key) {
+  const res = await authedFetch(
+    `/api/keys?key=${encodeURIComponent(key)}`,
+    { method: 'DELETE' }
+  );
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 403) throw new ForbiddenError(data.error || 'Owner access required');
+  if (!res.ok) throw new Error(data.error || 'Could not delete key');
+  return data;
+}
+
+export async function purgeExpiredKeys() {
+  const res = await authedFetch('/api/keys?purge=expired', { method: 'DELETE' });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 403) throw new ForbiddenError(data.error || 'Owner access required');
+  if (!res.ok) throw new Error(data.error || 'Could not purge expired keys');
+  return data;
+}
+
+// ---- Public Key Portal APIs (no login required) ----
+export async function fetchKeyPortalStatus(sessionToken = '') {
+  const q = sessionToken ? `?sid=${encodeURIComponent(sessionToken)}` : '';
+  const res = await fetch(`/api/key/portal${q}`, { cache: 'no-store' });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not load key portal');
+  return data;
+}
+
+export async function startKeyPortalSession(sessionToken = '') {
+  const res = await fetch('/api/key/portal', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'start', sessionToken }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not start checkpoint');
+  return data;
+}
+
+export async function completeKeyCheckpoint({ step, hash, sessionToken, referrer }) {
+  const res = await fetch('/api/key/portal', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'checkpoint',
+      step,
+      hash,
+      sessionToken,
+      referrer,
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || 'Could not verify checkpoint');
+    err.restart = Boolean(data.restart);
+    err.bypassBlocked = Boolean(data.bypassBlocked);
+    throw err;
   }
   return data;
 }

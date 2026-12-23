@@ -7,6 +7,8 @@ import {
   Download,
   Eye,
   FileCode2,
+  KeyRound,
+  Layers,
   LogOut,
   Moon,
   Plus,
@@ -39,6 +41,7 @@ export function CommandPalette({ onUploadClick, onNewClick }) {
   const setObfuscate = useAppStore((s) => s.setObfuscate);
   const setObfEngine = useAppStore((s) => s.setObfEngine);
   const setFindOpen = useAppStore((s) => s.setFindOpen);
+  const setActiveView = useAppStore((s) => s.setActiveView);
   const toggleTheme = useAppStore((s) => s.toggleTheme);
   const signOut = useAppStore((s) => s.signOut);
 
@@ -166,6 +169,25 @@ export function CommandPalette({ onUploadClick, onNewClick }) {
 
                 {isOwner ? (
                   <>
+                    <Command.Group heading="Master Loader &amp; Keys" className="cmdk-group">
+                      <Command.Item
+                        value="open master loaders nucleus ui free keyed"
+                        onSelect={() => runAndClose(() => setActiveView('loaders'))}
+                        className="cmdk-item"
+                      >
+                        <Layers size={16} strokeWidth={1.5} />
+                        <span className="cmdk-item-label">Open Master Loaders (Nucleus UI)</span>
+                      </Command.Item>
+                      <Command.Item
+                        value="open key system linkvertise checkpoints vault"
+                        onSelect={() => runAndClose(() => setActiveView('keys'))}
+                        className="cmdk-item"
+                      >
+                        <KeyRound size={16} strokeWidth={1.5} />
+                        <span className="cmdk-item-label">Open Key System &amp; Linkvertise</span>
+                      </Command.Item>
+                    </Command.Group>
+
                     <Command.Group heading="Obfuscators" className="cmdk-group">
                       {OBFUSCATOR_ENGINES.map((engine) => (
                         <Command.Item

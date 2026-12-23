@@ -13,9 +13,21 @@ import { DeliveryDock } from './components/DeliveryDock';
 import { ServedViewer } from './components/ServedViewer';
 import { DeleteDialog } from './components/DeleteDialog';
 import { CommandPalette } from './components/CommandPalette';
+import { MasterLoaderStudio } from './components/MasterLoaderStudio';
+import { KeySystemStudio } from './components/KeySystemStudio';
+import { KeyPortal } from './components/KeyPortal';
+
+function isKeyPortalPath() {
+  if (typeof window === 'undefined') return false;
+  const p = window.location.pathname || '/';
+  return p === '/key' || p.startsWith('/key/');
+}
 
 export function App() {
+  const isPortal = isKeyPortalPath();
   const authStatus = useAppStore((s) => s.authStatus);
+  const activeView = useAppStore((s) => s.activeView);
+  const user = useAppStore((s) => s.user);
   const theme = useAppStore((s) => s.theme);
   const initAuth = useAppStore((s) => s.initAuth);
   const startNewScript = useAppStore((s) => s.startNewScript);
@@ -29,11 +41,12 @@ export function App() {
   const nameInputRef = useRef(null);
 
   useEffect(() => {
+    if (isPortal) return;
     initAuth();
-  }, [initAuth]);
+  }, [initAuth, isPortal]);
 
   useEffect(() => {
-    if (authStatus !== 'signed-in') return;
+    if (isPortal || authStatus !== 'signed-in') return;
     function onKeyDown(e) {
       const mod = e.metaKey || e.ctrlKey;
       if (!mod) return;
@@ -41,17 +54,17 @@ export function App() {
       if (key === 'k') {
         e.preventDefault();
         setCommandOpen(!useAppStore.getState().commandOpen);
-      } else if (key === 'f') {
+      } else if (key === 'f' && useAppStore.getState().activeView === 'scripts') {
         e.preventDefault();
         setFindOpen(true);
-      } else if (key === 's') {
+      } else if (key === 's' && useAppStore.getState().activeView === 'scripts') {
         e.preventDefault();
         saveCurrentScript();
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [authStatus, saveCurrentScript, setCommandOpen, setFindOpen]);
+  }, [isPortal, authStatus, saveCurrentScript, setCommandOpen, setFindOpen]);
 
   function handleUploadClick() {
     fileInputRef.current?.click();
@@ -64,10 +77,14 @@ export function App() {
     });
   }
 
+  const isOwner = Boolean(user?.isOwner);
+
   return (
     <MotionConfig reducedMotion="user">
       <Tooltip.Provider delay={320}>
-        {authStatus === 'booting' ? (
+        {isPortal ? (
+          <KeyPortal />
+        ) : authStatus === 'booting' ? (
           <div className="boot-screen" aria-live="polite">
             <Loader2 size={20} strokeWidth={1.5} className="spin" />
             <span>Verifying session…</span>
@@ -83,11 +100,19 @@ export function App() {
             />
 
             <main className="workspace">
-              <Toolbar nameInputRef={nameInputRef} isMobile={isMobile} />
-              <div className="workspace-content">
-                <CodeEditor />
-                <DeliveryDock />
-              </div>
+              {isOwner && activeView === 'loaders' ? (
+                <MasterLoaderStudio isMobile={isMobile} />
+              ) : isOwner && activeView === 'keys' ? (
+                <KeySystemStudio isMobile={isMobile} />
+              ) : (
+                <>
+                  <Toolbar nameInputRef={nameInputRef} isMobile={isMobile} />
+                  <div className="workspace-content">
+                    <CodeEditor />
+                    <DeliveryDock />
+                  </div>
+                </>
+              )}
             </main>
 
             <ServedViewer isMobile={isMobile} />

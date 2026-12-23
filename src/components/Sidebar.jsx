@@ -4,6 +4,8 @@ import NumberFlow from '@number-flow/react';
 import { Drawer } from 'vaul';
 import {
   FileCode2,
+  KeyRound,
+  Layers,
   LogOut,
   Moon,
   Plus,
@@ -25,6 +27,8 @@ function SidebarContent({ onUploadClick, onNewClick, layoutScope = 'desktop' }) 
   const user = useAppStore((s) => s.user);
   const scripts = useAppStore((s) => s.scripts);
   const currentId = useAppStore((s) => s.currentId);
+  const activeView = useAppStore((s) => s.activeView);
+  const setActiveView = useAppStore((s) => s.setActiveView);
   const sidebarFilter = useAppStore((s) => s.sidebarFilter);
   const setSidebarFilter = useAppStore((s) => s.setSidebarFilter);
   const openScript = useAppStore((s) => s.openScript);
@@ -62,6 +66,43 @@ function SidebarContent({ onUploadClick, onNewClick, layoutScope = 'desktop' }) 
           </button>
         </AppTooltip>
       </div>
+
+      {isOwner ? (
+        <div className="sidebar-nav-wrap">
+          <div className="sidebar-nav-tabs" role="tablist" aria-label="Owner workspace">
+            {[
+              { id: 'scripts', label: 'Scripts', icon: FileCode2 },
+              { id: 'loaders', label: 'Loaders', icon: Layers },
+              { id: 'keys', label: 'Keys', icon: KeyRound },
+            ].map((item) => {
+              const Icon = item.icon;
+              const active = activeView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  className={clsx('sidebar-nav-tab', active && 'is-active')}
+                  onClick={() => setActiveView(item.id)}
+                >
+                  {active ? (
+                    <motion.span
+                      layoutId={`owner-nav-pill-${layoutScope}`}
+                      className="sidebar-nav-bg"
+                      transition={{ type: 'spring', bounce: 0, duration: 0.28 }}
+                    />
+                  ) : null}
+                  <span className="sidebar-nav-label">
+                    <Icon size={13} strokeWidth={1.5} />
+                    <span>{item.label}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
 
       <div className="sidebar-controls">
         <div className="sidebar-actions">
